@@ -10,6 +10,7 @@ const inventoryRoutes = require('./routes/inventoryRoutes');
 const salesRoutes = require('./routes/salesRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const creditRoutes = require('./routes/creditRoutes');
+const reportRoutes = require('./routes/reportRoutes');
 
 const app = express();
 
@@ -71,6 +72,7 @@ app.use('/api/medicines', inventoryRoutes);
 app.use('/api/sales', salesRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/credits', creditRoutes);
+app.use('/api/reports', reportRoutes);
 
 // Root Route (Good for checking if server is live)
 app.get('/', (req, res) => {

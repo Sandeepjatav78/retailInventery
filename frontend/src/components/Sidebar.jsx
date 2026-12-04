@@ -80,6 +80,31 @@ const Sidebar = ({ children }) => {
       .catch(() => {});
   }, [userRole, location.pathname]);
 
+  // Secret ways to open Auto Bill (staff only): press Alt + Shift + A, or tap the
+  // shop name in the menu 5 times quickly.
+  const secretTaps = useRef([]);
+  useEffect(() => {
+    if (userRole !== 'staff') return undefined;
+    const onKey = (e) => {
+      if (e.altKey && e.shiftKey && (e.code === 'KeyA' || String(e.key).toLowerCase() === 'a')) {
+        e.preventDefault();
+        navigate('/auto-bill');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [userRole, navigate]);
+  const onBrandTap = () => {
+    if (userRole !== 'staff') return;
+    const now = Date.now();
+    secretTaps.current = [...secretTaps.current.filter((t) => now - t < 2000), now];
+    if (secretTaps.current.length >= 5) {
+      secretTaps.current = [];
+      setMobileOpen(false);
+      navigate('/auto-bill');
+    }
+  };
+
   const handleLogout = () => {
     if (window.confirm('Are you sure you want to Logout?')) {
       localStorage.clear();
@@ -96,8 +121,10 @@ const Sidebar = ({ children }) => {
       ['/', '📦', 'Inventory', isAdmin || isStaff],
       ['/sales', '💰', 'Sale', isAdmin],
       ['/manual', '📝', 'Bill', true],
-      ['/auto-bill', '🎲', 'Auto Bill', isStaff],
+      // Hidden from the menu: staff opens it with the secret key (see below).
+      ['/auto-bill', '🎲', 'Auto Bill', isStaff && location.pathname === '/auto-bill'],
       ['/reports', '📊', 'Reports', true],
+      ['/profit-report', '📈', 'Profit & Stock', isAdmin],
       ['/credits', '💳', 'Credit', isAdmin],
       ['/schedule-ledger', '💊', 'Schedule Ledger', isStaff],
     ]],
@@ -133,7 +160,7 @@ const Sidebar = ({ children }) => {
         aria-hidden={!open}
       >
         <div className="h-14 flex items-center justify-between px-4 border-b border-gray-100">
-          <h2 className="text-lg font-extrabold text-teal-800 tracking-tight flex items-center gap-2">🌿 Radhe Pharmacy</h2>
+          <h2 onClick={onBrandTap} className="text-lg font-extrabold text-teal-800 tracking-tight flex items-center gap-2 select-none">🌿 Radhe Pharmacy</h2>
           <button onClick={() => setOpen(false)} className="w-8 h-8 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700" title="Menu band karein">«</button>
         </div>
 

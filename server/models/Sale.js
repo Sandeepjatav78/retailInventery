@@ -59,7 +59,9 @@ const SaleSchema = new mongoose.Schema({
   buyerParty: {
     gstin: { type: String },
     drugLicenseNo: { type: String },
-    address: { type: String }
+    address: { type: String },
+    state: { type: String },
+    contactPerson: { type: String }
   },
 
   isBillRequired: { type: Boolean, default: true }, 

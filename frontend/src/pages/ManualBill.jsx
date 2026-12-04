@@ -22,7 +22,7 @@ const to12HourTimeFrom24 = (time24, dateStr) => {
     return parsed.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
 };
 
-const EMPTY_PARTY_SALE = { enabled: false, gstin: '', drugLicenseNo: '', address: '' };
+const EMPTY_PARTY_SALE = { enabled: false, gstin: '', drugLicenseNo: '', address: '', state: '', contactPerson: '' };
 
 const ManualBill = () => {
   const [customer, setCustomer] = useState({ name: '', phone: '', doctor: '', mode: 'Cash' });
@@ -40,7 +40,7 @@ const ManualBill = () => {
     const known = buyerParties.find((p) => String(p.name || '').toLowerCase() === value.trim().toLowerCase());
     if (known) {
       setCustomer((prev) => ({ ...prev, name: value, phone: prev.phone || known.phone || '' }));
-      setPartySale({ enabled: true, gstin: known.gstin || '', drugLicenseNo: known.drugLicenseNo || '', address: known.address || '' });
+      setPartySale({ enabled: true, gstin: known.gstin || '', drugLicenseNo: known.drugLicenseNo || '', address: known.address || '', state: known.state || '', contactPerson: known.contactPerson || '' });
     }
   };
     const [invoiceNo, setInvoiceNo] = useState('Loading...');
@@ -261,7 +261,7 @@ const ManualBill = () => {
     if (!customer.name.trim()) return alert(partySale.enabled ? "Party / Firm name zaroori hai!" : "Customer Name is required!");
     if (partySale.enabled && !partySale.drugLicenseNo.trim()) return alert("Party ka Drug License No. zaroori hai!");
     const buyerParty = partySale.enabled
-        ? { isPartySale: true, gstin: partySale.gstin.trim().toUpperCase(), drugLicenseNo: partySale.drugLicenseNo.trim().toUpperCase(), address: partySale.address.trim() }
+        ? { isPartySale: true, gstin: partySale.gstin.trim().toUpperCase(), drugLicenseNo: partySale.drugLicenseNo.trim().toUpperCase(), address: partySale.address.trim(), state: partySale.state.trim(), contactPerson: partySale.contactPerson.trim() }
         : undefined;
 
         if (currentUserRole === 'staff') {
@@ -402,6 +402,8 @@ const ManualBill = () => {
                         />
                         <input className={inputClass} placeholder="Party GSTIN" value={partySale.gstin} onChange={e => setPartySale({ ...partySale, gstin: e.target.value })} />
                         <input className={`${inputClass} md:col-span-2`} placeholder="Party Address" value={partySale.address} onChange={e => setPartySale({ ...partySale, address: e.target.value })} />
+                        <input className={inputClass} placeholder="State (e.g. Haryana)" value={partySale.state} onChange={e => setPartySale({ ...partySale, state: e.target.value })} />
+                        <input className={inputClass} placeholder="Contact Person" value={partySale.contactPerson} onChange={e => setPartySale({ ...partySale, contactPerson: e.target.value })} />
                     </>
                 ) : (
                     <>

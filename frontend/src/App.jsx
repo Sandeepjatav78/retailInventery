@@ -18,6 +18,7 @@ import PriceChecker from './components/PriceChecker';
 import DoctorPriceChecker from './components/DoctorPriceChecker';
 import Login from './pages/Login'; 
 import PrivateRoute from './components/PrivateRoute'; 
+import ProfitStockReport from './pages/ProfitStockReport';
 import SessionWatcher from './components/SessionWatcher';
 import ShoppingListWidget from './components/ShoppingListWidget';
 
@@ -50,6 +51,7 @@ function App() {
                     <Route path="/credits" element={<CreditLedger />} />
                     <Route path="/schedule-ledger" element={<ScheduleLedger />} />
                     <Route path="/purchase-returns" element={<PurchaseReturn />} />
+                    <Route path="/profit-report" element={<PrivateRoute roles={['admin']}><ProfitStockReport /></PrivateRoute>} />
                   </Routes>
                 </main>
                 </Sidebar>

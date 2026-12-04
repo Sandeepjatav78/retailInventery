@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../api/axios';
 import { generateBillHTML, PHARMACY_DETAILS } from '../utils/BillGenerator';
 import '../styles/CreditLedger.css';
@@ -24,6 +24,15 @@ const CreditLedger = () => {
   const [showOpeningForm, setShowOpeningForm] = useState(false);
   const [accountView, setAccountView] = useState('active');
   const [sortBy, setSortBy] = useState('due-desc');
+
+  // --- Quick entry bar: name -> amount -> Enter. Udhar adds due, Jama records payment. ---
+  const emptyQuick = { creditId: '', customerName: '', customerPhone: '', amount: '', type: 'udhar', paymentMode: 'Cash', note: '' };
+  const [quick, setQuick] = useState(emptyQuick);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [quickMsg, setQuickMsg] = useState(null);
+  const quickNameRef = useRef(null);
+  const quickAmountRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -215,6 +224,54 @@ const CreditLedger = () => {
     }
   };
 
+  const quickMatches = (() => {
+    const q = quick.customerName.trim().toLowerCase();
+    if (!q || quick.creditId) return [];
+    return credits
+      .filter((c) => String(c.customerName || '').toLowerCase().includes(q) || String(c.customerPhone || '').includes(q))
+      .sort((a, b) => Number(b.remainingAmount || 0) - Number(a.remainingAmount || 0))
+      .slice(0, 8);
+  })();
+  const quickPicked = quick.creditId ? credits.find((c) => c._id === quick.creditId) : null;
+
+  const pickQuickCustomer = (credit) => {
+    setQuick((prev) => ({ ...prev, creditId: credit._id, customerName: credit.customerName || '', customerPhone: credit.customerPhone || '' }));
+    setQuickOpen(false);
+    setTimeout(() => quickAmountRef.current?.focus(), 0);
+  };
+
+  const submitQuick = async (typeOverride) => {
+    const type = typeOverride || quick.type;
+    const amount = Number(quick.amount);
+    if (!quick.customerName.trim() && !quick.creditId) { quickNameRef.current?.focus(); return; }
+    if (!Number.isFinite(amount) || amount <= 0) { quickAmountRef.current?.focus(); return; }
+    if (quickBusy) return;
+    setQuickBusy(true);
+    setQuickMsg(null);
+    try {
+      const res = await api.post('/credits/quick', {
+        creditId: quick.creditId || undefined,
+        customerName: quick.customerName.trim(),
+        customerPhone: quick.customerPhone.trim(),
+        amount,
+        type,
+        paymentMode: quick.paymentMode,
+        note: quick.note.trim(),
+        recordedBy: localStorage.getItem('userName') || localStorage.getItem('userRole') || 'admin'
+      });
+      const updated = res.data.data;
+      setCredits((prev) => (prev.some((c) => c._id === updated._id) ? prev.map((c) => (c._id === updated._id ? updated : c)) : [updated, ...prev]));
+      setSelectedCredit(updated);
+      setQuickMsg({ ok: true, text: `✓ ${updated.customerName}: ₹${amount.toFixed(2)} ${type === 'udhar' ? 'udhar jud gaya' : 'jama ho gaya'} · Ab baaki ₹${Number(updated.remainingAmount || 0).toFixed(2)}` });
+      setQuick({ ...emptyQuick, type });
+      setTimeout(() => quickNameRef.current?.focus(), 0);
+    } catch (err) {
+      setQuickMsg({ ok: false, text: err.response?.data?.error || 'Entry save nahi hui' });
+    } finally {
+      setQuickBusy(false);
+    }
+  };
+
   const formatPhoneForWhatsApp = (phone = '') => {
     const digits = String(phone).replace(/\D/g, '');
     if (!digits) return '';
@@ -337,6 +394,91 @@ const CreditLedger = () => {
             <strong>{closedAccounts.length}</strong>
           </div>
         </div>
+      </div>
+
+      {/* QUICK ENTRY — sabse tez: naam, amount, Enter */}
+      <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, margin: '0 0 16px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <strong style={{ fontSize: 14, color: '#0f172a' }}>⚡ Quick Entry</strong>
+          <div style={{ display: 'flex', border: '1px solid #cbd5e1', borderRadius: 8, overflow: 'hidden' }}>
+            {[['udhar', '➕ Udhar'], ['jama', '✅ Jama']].map(([value, label]) => (
+              <button key={value} type="button" onClick={() => setQuick((p) => ({ ...p, type: value }))}
+                style={{ padding: '8px 14px', fontWeight: 700, fontSize: 13, border: 'none', cursor: 'pointer', background: quick.type === value ? (value === 'udhar' ? '#dc2626' : '#16a34a') : '#fff', color: quick.type === value ? '#fff' : '#475569' }}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div style={{ position: 'relative', flex: '2 1 200px' }}>
+            <input
+              ref={quickNameRef}
+              type="text"
+              className="form-input"
+              style={{ margin: 0 }}
+              placeholder="Customer naam ya phone..."
+              value={quick.customerName}
+              onChange={(e) => { setQuick((p) => ({ ...p, customerName: e.target.value, creditId: '' })); setQuickOpen(true); }}
+              onFocus={() => setQuickOpen(true)}
+              onBlur={() => setTimeout(() => setQuickOpen(false), 150)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); if (quickMatches[0]) pickQuickCustomer(quickMatches[0]); else quickAmountRef.current?.focus(); }
+              }}
+            />
+            {quickOpen && quickMatches.length > 0 && (
+              <div style={{ position: 'absolute', zIndex: 20, top: '100%', left: 0, right: 0, background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, boxShadow: '0 8px 20px rgba(0,0,0,.08)', maxHeight: 260, overflowY: 'auto' }}>
+                {quickMatches.map((c) => (
+                  <div key={c._id} onMouseDown={() => pickQuickCustomer(c)} style={{ padding: '8px 12px', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, borderBottom: '1px solid #f1f5f9' }}>
+                    <span><b>{c.customerName}</b> <span style={{ color: '#64748b' }}>{c.customerPhone}</span></span>
+                    <span style={{ color: Number(c.remainingAmount) > 0 ? '#dc2626' : '#16a34a', fontWeight: 700 }}>₹{Number(c.remainingAmount || 0).toFixed(0)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          {!quick.creditId && (
+            <input type="text" className="form-input" style={{ margin: 0, flex: '1 1 130px' }} placeholder="Phone (naye ke liye)"
+              value={quick.customerPhone} onChange={(e) => setQuick((p) => ({ ...p, customerPhone: e.target.value }))} />
+          )}
+          <input
+            ref={quickAmountRef}
+            type="number"
+            min="0"
+            step="0.01"
+            className="form-input"
+            style={{ margin: 0, flex: '1 1 110px' }}
+            placeholder="Amount ₹"
+            value={quick.amount}
+            onChange={(e) => setQuick((p) => ({ ...p, amount: e.target.value }))}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitQuick(); } }}
+          />
+          {quick.type === 'jama' && quickPicked && Number(quickPicked.remainingAmount) > 0 && (
+            <button type="button" className="btn-secondary" style={{ margin: 0 }} onClick={() => setQuick((p) => ({ ...p, amount: String(Number(quickPicked.remainingAmount).toFixed(2)) }))}>
+              Pura ₹{Number(quickPicked.remainingAmount).toFixed(0)}
+            </button>
+          )}
+          {quick.type === 'jama' && (
+            <select className="form-input" style={{ margin: 0, flex: '0 1 110px' }} value={quick.paymentMode} onChange={(e) => setQuick((p) => ({ ...p, paymentMode: e.target.value }))}>
+              <option value="Cash">Cash</option>
+              <option value="Online">Online</option>
+              <option value="Check">Check</option>
+            </select>
+          )}
+          <input type="text" className="form-input" style={{ margin: 0, flex: '1 1 140px' }} placeholder="Note (optional)"
+            value={quick.note} onChange={(e) => setQuick((p) => ({ ...p, note: e.target.value }))}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitQuick(); } }} />
+          <button type="button" className="btn-primary" style={{ margin: 0, width: 'auto', background: quick.type === 'udhar' ? '#dc2626' : '#16a34a' }} disabled={quickBusy} onClick={() => submitQuick()}>
+            {quickBusy ? 'Saving...' : quick.type === 'udhar' ? 'Udhar Save ↵' : 'Jama Save ↵'}
+          </button>
+        </div>
+        {quickPicked && (
+          <p style={{ margin: '8px 0 0', fontSize: 12, color: '#475569' }}>
+            Khata: <b>{quickPicked.customerName}</b> · Abhi baaki <b style={{ color: '#dc2626' }}>₹{Number(quickPicked.remainingAmount || 0).toFixed(2)}</b>
+            <button type="button" onClick={() => { setQuick((p) => ({ ...p, creditId: '', customerName: '', customerPhone: '' })); quickNameRef.current?.focus(); }} style={{ marginLeft: 8, border: 'none', background: 'none', color: '#0d9488', cursor: 'pointer', fontWeight: 700 }}>badlein</button>
+          </p>
+        )}
+        {!quickPicked && quick.customerName.trim() && quickMatches.length === 0 && quick.type === 'udhar' && (
+          <p style={{ margin: '8px 0 0', fontSize: 12, color: '#b45309' }}>Naya khata banega: "{quick.customerName.trim()}"</p>
+        )}
+        {quickMsg && <p style={{ margin: '8px 0 0', fontSize: 13, fontWeight: 700, color: quickMsg.ok ? '#15803d' : '#dc2626' }}>{quickMsg.text}</p>}
       </div>
 
       <div className="credit-content">
@@ -557,6 +699,9 @@ const CreditLedger = () => {
                           placeholder="Enter amount"
                           className="form-input"
                         />
+                        <button type="button" className="btn-secondary" style={{ marginTop: 6 }} onClick={() => setPaymentAmount(String(Number(selectedCredit.remainingAmount || 0).toFixed(2)))}>
+                          Pura baaki ₹{Number(selectedCredit.remainingAmount || 0).toFixed(2)}
+                        </button>
                       </div>
 
                       <div className="form-group">

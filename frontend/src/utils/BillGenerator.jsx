@@ -109,7 +109,9 @@ export const generateBillHTML = async (cartItems, invoiceData) => {
   const buyer = invoiceData.buyerParty;
   const buyerPartyLines = buyer
     ? [
-        buyer.address && `<div style="font-weight:400; font-size:10px">${buyer.address}</div>`,
+        buyer.address && `<div style="font-weight:400; font-size:10px">${buyer.address}${buyer.state ? `, ${buyer.state}` : ''}</div>`,
+        !buyer.address && buyer.state && `<div style="font-weight:400; font-size:10px">State: ${buyer.state}</div>`,
+        buyer.contactPerson && `<div style="font-weight:400; font-size:10px">Contact: ${buyer.contactPerson}</div>`,
         buyer.gstin && `<div style="font-weight:400; font-size:10px">GSTIN: ${buyer.gstin}</div>`,
         buyer.drugLicenseNo && `<div style="font-weight:400; font-size:10px">DL No: ${buyer.drugLicenseNo}</div>`,
       ].filter(Boolean).join("")

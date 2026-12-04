@@ -257,6 +257,66 @@ router.post('/add-opening', async (req, res) => {
   }
 });
 
+// Quick entry from the one-line bar on the Credit page:
+//   type 'udhar' = add amount to the customer's due, type 'jama' = customer paid.
+// Picks the account by id, else by phone, else by exact name; a new name opens a new account.
+router.post('/quick', async (req, res) => {
+  try {
+    const { creditId, customerName, customerPhone, type, paymentMode, note, recordedBy } = req.body;
+    const amount = toMoney(req.body.amount);
+    const name = String(customerName || '').trim();
+    if (!['udhar', 'jama'].includes(type)) return res.status(400).json({ success: false, error: 'Udhar ya Jama chunein' });
+    if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ success: false, error: 'Sahi amount daalein' });
+
+    const phone = normalizePhone(customerPhone);
+    let credit = null;
+    if (creditId) credit = await Credit.findById(creditId);
+    if (!credit && phone) credit = await Credit.findOne({ $or: [{ customerPhone: phone }, { customerPhone: String(customerPhone || '').trim() }] });
+    if (!credit && name) {
+      const sameName = await Credit.find({ customerName: { $regex: `^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } }).limit(2);
+      if (sameName.length > 1) return res.status(409).json({ success: false, error: `"${name}" naam ke ek se zyada khate hain — list me se sahi customer chunein ya phone daalein` });
+      credit = sameName[0] || null;
+    }
+    const by = recordedBy || req.user?.role || 'admin';
+    const noteText = String(note || '').trim();
+
+    if (type === 'jama') {
+      if (!credit) return res.status(404).json({ success: false, error: 'Is customer ka koi udhar khata nahi mila' });
+      const remainingBefore = toMoney(credit.remainingAmount);
+      if (amount - remainingBefore > 0.009) return res.status(400).json({ success: false, error: `Jama amount baaki (₹${remainingBefore}) se zyada hai` });
+      credit.payments.push({ paymentAmount: amount, paymentMode: ['Cash', 'Online', 'Check'].includes(paymentMode) ? paymentMode : 'Cash', paymentNote: noteText, recordedBy: by });
+      credit.paidAmount = toMoney(toMoney(credit.paidAmount) + amount);
+      credit.remainingAmount = Math.max(0, toMoney(toMoney(credit.totalAmount) - toMoney(credit.paidAmount)));
+      let left = amount;
+      for (const bill of credit.bills) {
+        if (left <= 0) break;
+        const billDue = toMoney(toMoney(bill.billAmount) - toMoney(bill.billPaid || 0));
+        if (bill.billStatus === 'Paid' || billDue <= 0) continue;
+        if (left >= billDue) { bill.billStatus = 'Paid'; bill.billPaid = toMoney(bill.billAmount); left = toMoney(left - billDue); }
+        else { bill.billStatus = 'Partial'; bill.billPaid = toMoney(toMoney(bill.billPaid || 0) + left); left = 0; }
+      }
+    } else {
+      if (!credit) {
+        if (!name) return res.status(400).json({ success: false, error: 'Customer ka naam daalein' });
+        credit = new Credit({ customerName: name, customerPhone: phone || '', customerDoctor: '', totalAmount: 0, paidAmount: 0, remainingAmount: 0, bills: [], payments: [] });
+      } else if (phone && !credit.customerPhone) {
+        credit.customerPhone = phone;
+      }
+      credit.totalAmount = toMoney(toMoney(credit.totalAmount) + amount);
+      credit.remainingAmount = toMoney(toMoney(credit.remainingAmount) + amount);
+      credit.bills.push({ billId: null, invoiceNo: `OPENING-${Date.now()}`, billAmount: amount, billDate: new Date(), billStatus: 'Pending' });
+      if (noteText) credit.payments.push({ paymentAmount: 0, paymentMode: 'Cash', paymentNote: `Udhar note: ${noteText}`, recordedBy: by });
+    }
+
+    credit.status = credit.remainingAmount <= 0 ? 'Closed' : 'Active';
+    credit.lastUpdated = new Date();
+    await credit.save();
+    res.json({ success: true, data: credit });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 // Accept payment for credit
 router.post('/add-payment/:creditId', async (req, res) => {
   try {
@@ -294,6 +354,7 @@ router.post('/add-payment/:creditId', async (req, res) => {
       if (remainingPayment <= 0) break;
       
       const billPaid = toMoney(toMoney(bill.billAmount) - toMoney(bill.billPaid || 0));
+      if (bill.billStatus === 'Paid' || billPaid <= 0) continue;
       if (remainingPayment >= billPaid) {
         bill.billStatus = 'Paid';
         bill.billPaid = toMoney(bill.billAmount);
@@ -361,10 +422,14 @@ router.delete('/:creditId/payment/:paymentIndex', async (req, res) => {
     credit.paidAmount -= payment.paymentAmount;
     credit.remainingAmount = credit.totalAmount - credit.paidAmount;
 
-    // Reset bill status
+    // Re-apply what is still paid to the bills, oldest first.
+    let stillPaid = toMoney(credit.paidAmount);
     for (let bill of credit.bills) {
-      bill.billStatus = 'Pending';
-      bill.billPaid = 0;
+      const amount = toMoney(bill.billAmount);
+      const applied = Math.min(amount, Math.max(0, stillPaid));
+      stillPaid = toMoney(stillPaid - applied);
+      bill.billPaid = toMoney(applied);
+      bill.billStatus = applied >= amount - 0.009 ? 'Paid' : applied > 0 ? 'Partial' : 'Pending';
     }
 
     credit.status = credit.remainingAmount > 0 ? 'Active' : 'Closed';

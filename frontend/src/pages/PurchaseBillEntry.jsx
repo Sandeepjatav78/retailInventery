@@ -88,6 +88,8 @@ const PurchaseBillEntry = () => {
   const [bill, setBill] = useState(initialBill);
   const [items, setItems] = useState([emptyItem()]);
   const [saving, setSaving] = useState(false);
+  // Blocks a second submit before the disabled button re-renders (fast double click / Enter).
+  const savingRef = useRef(false);
   const [scanning, setScanning] = useState(false);
   // Bill sent from the mobile app (?upload=<id>): its stored pages are scanned and saved with the bill.
   const [searchParams] = useSearchParams();
@@ -326,7 +328,9 @@ const PurchaseBillEntry = () => {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (savingRef.current) return;
     if (!validateAndFocus()) return alert('Kuch required fields khali hain — red box bharein.');
+    savingRef.current = true;
     setSaving(true);
     try {
       const data = new FormData();
@@ -351,7 +355,7 @@ const PurchaseBillEntry = () => {
       alert(error.response?.data?.message || 'Purchase bill save nahi ho saka.');
       // Bill was already saved earlier — the server closed the mobile upload, go back to the list.
       if (mobileUpload && error.response?.data?.uploadClosed) navigate('/mobile-uploads');
-    } finally { setSaving(false); }
+    } finally { savingRef.current = false; setSaving(false); }
   };
 
   const inputClass = 'w-full min-w-[90px] rounded-md border border-slate-300 px-2 py-2 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100';

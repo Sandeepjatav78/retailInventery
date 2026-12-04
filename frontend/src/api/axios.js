@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { cleanTypedValue, cleanFormData } from '../utils/hindiToEnglish';
 
 const instance = axios.create({
   baseURL: `${import.meta.env.VITE_BACKEND_URL}/api`,
@@ -9,6 +10,10 @@ instance.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // Hindi typing is saved / searched in English, without extra spaces.
+  if (config.params) config.params = cleanTypedValue(config.params);
+  if (typeof FormData !== 'undefined' && config.data instanceof FormData) config.data = cleanFormData(config.data);
+  else if (config.data && typeof config.data === 'object') config.data = cleanTypedValue(config.data);
   return config;
 });
 

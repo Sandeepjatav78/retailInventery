@@ -118,7 +118,9 @@ exports.createSale = async (req, res) => {
     const buyerParty = isPartySale ? {
       gstin: String(req.body.buyerParty.gstin || '').trim().toUpperCase(),
       drugLicenseNo: String(req.body.buyerParty.drugLicenseNo || '').trim().toUpperCase(),
-      address: String(req.body.buyerParty.address || '').trim()
+      address: String(req.body.buyerParty.address || '').trim(),
+      state: String(req.body.buyerParty.state || '').trim(),
+      contactPerson: String(req.body.buyerParty.contactPerson || '').trim()
     } : undefined;
     if (isPartySale && (!String(customerDetails?.name || '').trim() || !buyerParty.drugLicenseNo)) {
       return res.status(400).json({ message: 'Party sale ke liye party ka naam aur Drug License No. zaroori hai' });
@@ -235,6 +237,7 @@ exports.createSale = async (req, res) => {
     // medicineId -> purchase (supplier) invoice number, snapshotted onto the
     // sale so a bill can always be traced back to the stock it was billed from.
     const purchaseInvoiceMap = new Map();
+    const costPriceMap = new Map();
     // Medicines never AI-classified before (new stock, or added pre-feature) —
     // classified for real right here, at bill-cut time, so the register is
     // always accurate. Once checked, a medicine is cached forever (fast path).
@@ -257,6 +260,8 @@ exports.createSale = async (req, res) => {
       // Remember which purchase invoice this stock came from so the sale bill
       // can show it (useful when an item is sold before its purchase is entered).
       if (med.purchaseInvoiceNo) purchaseInvoiceMap.set(String(item.medicineId), med.purchaseInvoiceNo);
+      // Cost at the time of sale, for the profit report (CP can change later).
+      if (Number(med.costPrice) > 0) costPriceMap.set(String(item.medicineId), Number(med.costPrice));
 
       // 🔥 EXPIRED MEDICINE BLOCK — an item is valid through the END of its
       // expiry month, and cannot be billed after that.
@@ -320,7 +325,13 @@ exports.createSale = async (req, res) => {
       const category = item.medicineId ? scheduleMap.get(String(item.medicineId)) : undefined;
       if (category) hasScheduleDrug = true;
       const purchaseInvoiceNo = item.medicineId ? purchaseInvoiceMap.get(String(item.medicineId)) : undefined;
-      return { ...item, scheduleCategory: category || 'None', purchaseInvoiceNo: purchaseInvoiceNo || item.purchaseInvoiceNo || undefined };
+      const savedCost = item.medicineId ? costPriceMap.get(String(item.medicineId)) : undefined;
+      return {
+        ...item,
+        scheduleCategory: category || 'None',
+        purchaseInvoiceNo: purchaseInvoiceNo || item.purchaseInvoiceNo || undefined,
+        purchasePrice: Number(item.purchasePrice) > 0 ? item.purchasePrice : (savedCost || 0)
+      };
     });
 
     // 1. Create Sale Record
@@ -816,6 +827,8 @@ exports.getBuyerParties = async (req, res) => {
           gstin: { $first: '$buyerParty.gstin' },
           drugLicenseNo: { $first: '$buyerParty.drugLicenseNo' },
           address: { $first: '$buyerParty.address' },
+          state: { $first: '$buyerParty.state' },
+          contactPerson: { $first: '$buyerParty.contactPerson' },
           lastSale: { $first: '$date' }
         }
       },
@@ -858,13 +871,13 @@ const randomCustomerName = (names) => (names.length
   : `${pickRandom(AUTO_BILL_FIRST_NAMES)} ${pickRandom(AUTO_BILL_LAST_NAMES)}`);
 const cleanCustomerName = (value) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Cash Sale';
 
-// Same rules a staff bill must pass, plus: only medicines already checked as
-// non-scheduled (H/H1/X etc. need a prescription register, so never auto-billed).
+// Any stock the staff can see (no Kachi entry) with a price, except expired
+// medicines and medicines without HSN. Scheduled drugs are included too; their
+// lines carry the schedule so they show up in the Schedule Ledger.
 const isAutoBillable = (med, saleDate) => {
   if (!med || med.isKachiEntry) return false;
   if (!String(med.hsnCode || '').trim()) return false;
   if (!(Number(med.sellingPrice) > 0)) return false;
-  if (!med.scheduleAiChecked || (med.scheduleCategory && med.scheduleCategory !== 'None')) return false;
   const expiry = med.expiryDate ? new Date(med.expiryDate) : null;
   if (!expiry || Number.isNaN(expiry.getTime())) return false;
   const expiryMonthEnd = new Date(expiry.getFullYear(), expiry.getMonth() + 1, 0, 23, 59, 59, 999);
@@ -889,7 +902,7 @@ const buildAutoBillLine = (med, quantity) => {
     price,
     purchasePrice: Number(med.costPrice || 0),
     purchaseInvoiceNo: med.purchaseInvoiceNo || undefined,
-    scheduleCategory: 'None',
+    scheduleCategory: med.scheduleCategory || 'None',
     total: roundMoney(price * quantity)
   };
 };
@@ -1116,10 +1129,10 @@ exports.previewAutoBills = async (req, res) => {
     const latestEnd = days[days.length - 1].windowEnd;
     const candidates = await Medicine.find({ quantity: { $gte: 1 }, sellingPrice: { $gt: 0 }, isKachiEntry: { $ne: true } }).lean();
     const pool = candidates.filter((med) => isAutoBillable(med, latestEnd));
-    const skippedUnchecked = candidates.filter((med) => !med.scheduleAiChecked).length;
+    const skippedUnchecked = 0; // unchecked medicines are no longer skipped (classified at save)
 
     if (pool.length === 0) {
-      return res.status(400).json({ message: 'Auto bill ke liye koi valid stock nahi mila (HSN, expiry aur schedule check zaroori hai).', skippedUnchecked });
+      return res.status(400).json({ message: 'Auto bill ke liye koi valid stock nahi mila (HSN aur expiry sahi honi chahiye).', skippedUnchecked });
     }
 
     // One shared stock counter across all days, so the whole plan never oversells.
@@ -1233,6 +1246,23 @@ exports.commitAutoBills = async (req, res) => {
       }
     }
 
+    // Medicines never schedule-checked get classified now (one AI call), so a
+    // scheduled drug is never saved as 'None' on the bill.
+    const unchecked = meds.filter((med) => !med.scheduleAiChecked);
+    if (unchecked.length) {
+      try {
+        const aiMap = await classifyMedicinesWithAI([...new Set(unchecked.map((med) => med.productName))]);
+        const writes = unchecked.map((med) => {
+          const category = aiMap.get(String(med.productName || '').trim())?.category || 'None';
+          med.scheduleCategory = category;
+          return { updateOne: { filter: { _id: med._id }, update: { $set: { scheduleCategory: category, scheduleAiChecked: true } } } };
+        });
+        await Medicine.bulkWrite(writes);
+      } catch (scheduleErr) {
+        console.error('[Warn] Schedule AI check failed during auto bill (continues):', scheduleErr.message);
+      }
+    }
+
     // Prices always come from the DB, never from the client-side plan.
     const sortedPlan = [...normalizedPlan].sort((a, b) => a.date - b.date);
     const year = new Date().getFullYear();
@@ -1249,7 +1279,7 @@ exports.commitAutoBills = async (req, res) => {
         invoiceNo: `${INVOICE_PREFIX}${year}-${String(firstSeq + idx).padStart(INVOICE_DIGITS, '0')}`,
         customerDetails: { name: bill.customerName, phone: '', doctor: '' },
         items,
-        hasScheduleDrug: false,
+        hasScheduleDrug: items.some((item) => item.scheduleCategory && item.scheduleCategory !== 'None'),
         totalAmount: roundMoney(items.reduce((sum, item) => sum + item.total, 0)),
         paymentMode: bill.paymentMode,
         isBillRequired: true,

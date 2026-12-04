@@ -278,7 +278,7 @@ const AutoBill = () => {
             <div className="font-extrabold">Preview: {previewBills.length} bills · Total {money(previewTotals.grand)} / {money(preview.requestedAmount)}</div>
             <div className="text-xs font-bold mt-0.5">💵 Cash {money(previewTotals.cash)} · 📱 Online {money(previewTotals.online)}</div>
             <div className="text-xs mt-1">
-              {preview.eligibleItems} items se bills bane. Expired, bina HSN, Kachi aur Schedule (H/H1/X…) items kabhi use nahi hote.
+              {preview.eligibleItems} items se bills bane. Staff ka saara stock use hota hai — sirf Expired, bina HSN aur Kachi items nahi kat-te. Schedule dawai wale bills Schedule Ledger me bhi aate hain.
               {preview.skippedUnchecked > 0 && ` ${preview.skippedUnchecked} items ka schedule check nahi hua hai, isliye skip hue — Inventory me "Auto Detect Schedule" chalayein.`}
               {preview.requestedAmount - previewTotals.grand > 50 && ' Stock kam hone se poora amount nahi ban paya.'}
               {' '}Amount sahi na ho to bill par click karke dawai/qty khud badlein, ya neeche se naya bill jodein.

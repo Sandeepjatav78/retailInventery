@@ -9,6 +9,7 @@ const STATUS_TABS = [
   ['Pending', '⏳ Pending'],
   ['Done', '✅ Done'],
   ['Rejected', '❌ Rejected'],
+  ['all', '📋 All'],
 ];
 
 const STATUS_STYLES = {
@@ -26,11 +27,19 @@ const MobileUploads = () => {
   const [pendingCount, setPendingCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+
+  // Search as you type, without a request per key press.
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), 400);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   const fetchUploads = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get('/medicines/bill-uploads', { params: { status } });
+      const res = await api.get('/medicines/bill-uploads', { params: { status, ...(search ? { search } : {}) } });
       setUploads(res.data?.uploads || []);
       setPendingCount(res.data?.pendingCount || 0);
     } catch (err) {
@@ -38,7 +47,7 @@ const MobileUploads = () => {
     } finally {
       setLoading(false);
     }
-  }, [status]);
+  }, [status, search]);
 
   useEffect(() => {
     fetchUploads();
@@ -92,6 +101,7 @@ const MobileUploads = () => {
         <button onClick={fetchUploads} className="px-4 py-2 bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-lg text-sm font-bold border border-teal-200">🔄 Refresh</button>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3">
       <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm font-bold w-fit bg-white">
         {STATUS_TABS.map(([value, label]) => (
           <button key={value} onClick={() => setStatus(value)} className={`px-4 py-2 ${status === value ? 'bg-teal-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>
@@ -99,12 +109,21 @@ const MobileUploads = () => {
           </button>
         ))}
       </div>
+        <input
+          type="text"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          placeholder="🔍 Party, invoice no., note ya bhejne wala..."
+          className="flex-1 min-w-[220px] px-4 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-teal-500 bg-white"
+        />
+        {searchInput && <button onClick={() => setSearchInput('')} className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-500">✖ Clear</button>}
+      </div>
 
       {loading ? (
         <p className="text-center text-slate-400 py-10">Loading...</p>
       ) : uploads.length === 0 ? (
         <p className="text-center text-slate-400 py-10 italic bg-white rounded-2xl border border-slate-200">
-          {status === 'Pending' ? 'Koi pending bill nahi hai. Mobile app se photo bhejein.' : 'Kuch nahi mila.'}
+          {search ? `"${search}" se koi upload nahi mila. "All" tab me bhi check karein.` : status === 'Pending' ? 'Koi pending bill nahi hai. Mobile app se photo bhejein.' : 'Kuch nahi mila.'}
         </p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -124,6 +143,9 @@ const MobileUploads = () => {
                   <span className="text-xs font-bold text-slate-500">{formatWhen(upload.createdAt)} · {upload.pages.length} photo · {upload.uploadedBy}</span>
                   <span className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold border ${STATUS_STYLES[upload.status]}`}>{upload.status}</span>
                 </div>
+                {(upload.supplierName || upload.invoiceNumber) && (
+                  <p className="text-sm font-bold text-slate-800">🏪 {upload.supplierName || 'Party ?'}{upload.invoiceNumber ? <span className="text-slate-500 font-semibold"> · Inv #{upload.invoiceNumber}</span> : null}</p>
+                )}
                 {upload.note && <p className="text-sm text-slate-700">📝 {upload.note}</p>}
                 {upload.remark && <p className="text-xs text-slate-500">Remark: {upload.remark}</p>}
                 {upload.status === 'Done' && upload.purchaseBillId && <p className="text-xs font-bold text-green-700">✅ Purchase bill save ho chuka hai</p>}

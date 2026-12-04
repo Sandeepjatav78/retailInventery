@@ -62,7 +62,7 @@ const openCostPriceWindow = (item) => {
   w.document.close();
 };
 
-const EMPTY_PARTY_SALE = { enabled: false, gstin: "", drugLicenseNo: "", address: "" };
+const EMPTY_PARTY_SALE = { enabled: false, gstin: "", drugLicenseNo: "", address: "", state: "", contactPerson: "" };
 
 const SaleForm = () => {
   const getSavedState = (key, defaultValue) => {
@@ -403,7 +403,7 @@ const SaleForm = () => {
 
     const finalCustomer = { name: customer.name.trim() || "Cash Sale", phone: isBillNeeded ? customer.phone : "", doctor: isBillNeeded ? customer.doctor : "" };
     const buyerParty = partySale.enabled
-      ? { isPartySale: true, gstin: partySale.gstin.trim().toUpperCase(), drugLicenseNo: partySale.drugLicenseNo.trim().toUpperCase(), address: partySale.address.trim() }
+      ? { isPartySale: true, gstin: partySale.gstin.trim().toUpperCase(), drugLicenseNo: partySale.drugLicenseNo.trim().toUpperCase(), address: partySale.address.trim(), state: (partySale.state || "").trim(), contactPerson: (partySale.contactPerson || "").trim() }
       : null;
 
     if (isStaff) {
@@ -861,7 +861,7 @@ const SaleForm = () => {
                   const known = partySale.enabled && buyerParties.find((p) => String(p.name || "").toLowerCase() === e.target.value.trim().toLowerCase());
                   if (known) {
                     setCustomer({ ...customer, name: known.name, phone: known.phone || customer.phone });
-                    setPartySale({ enabled: true, gstin: known.gstin || "", drugLicenseNo: known.drugLicenseNo || "", address: known.address || "" });
+                    setPartySale({ enabled: true, gstin: known.gstin || "", drugLicenseNo: known.drugLicenseNo || "", address: known.address || "", state: known.state || "", contactPerson: known.contactPerson || "" });
                   } else {
                     setCustomer({ ...customer, name: e.target.value });
                   }
@@ -960,6 +960,20 @@ const SaleForm = () => {
                   value={partySale.address}
                   onChange={(e) => setPartySale({ ...partySale, address: e.target.value })}
                 />
+                <div className="flex gap-3">
+                  <input
+                    className={inputClass}
+                    placeholder="State (e.g. Haryana)"
+                    value={partySale.state || ""}
+                    onChange={(e) => setPartySale({ ...partySale, state: e.target.value })}
+                  />
+                  <input
+                    className={inputClass}
+                    placeholder="Contact Person"
+                    value={partySale.contactPerson || ""}
+                    onChange={(e) => setPartySale({ ...partySale, contactPerson: e.target.value })}
+                  />
+                </div>
               </div>
             )}
           </div>

@@ -7,6 +7,7 @@ const PurchaseReturn = require('../models/PurchaseReturn');
 const PurchaseBill = require('../models/PurchaseBill');
 const Supplier = require('../models/Supplier');
 const BillUpload = require('../models/BillUpload');
+const BillSaveLock = require('../models/BillSaveLock');
 const cloudinary = require('cloudinary').v2;
 const { classifyMedicinesWithAI, SCHEDULE_CATEGORIES, SCHEDULE_INFO } = require('../utils/scheduleDetector');
 
@@ -16,6 +17,46 @@ const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$
 // Lower + strip anything that isn't a letter/digit, so "ROSA MEDICAL AGNCY",
 // "rosa medical agency", and "ROSA-MEDICAL. AGENCY" all match each other.
 const normalizeForMatch = (value = '') => String(value).trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+
+// --- DUPLICATE PURCHASE BILL GUARD ---
+// One key per real-world bill: same party + same invoice number, ignoring case,
+// spaces and punctuation ("M16-10298" == "m16 10298" == "M16/10298").
+const purchaseBillKey = (supplierName, invoiceNumber) => {
+  const supplier = normalizeForMatch(supplierName);
+  const invoice = normalizeForMatch(invoiceNumber);
+  return supplier && invoice ? `${supplier}|${invoice}` : '';
+};
+
+// Finds an already-saved bill of this party with this invoice number.
+const findDuplicatePurchaseBill = async (supplierName, invoiceNumber, excludeId = null) => {
+  const supplierKey = normalizeForMatch(supplierName);
+  const invoiceChars = normalizeForMatch(invoiceNumber).split('');
+  if (!supplierKey || !invoiceChars.length) return null;
+  const sep = '[^a-zA-Z0-9]*';
+  const filter = { invoiceNumber: new RegExp(`^${sep}${invoiceChars.map(escapeRegex).join(sep)}${sep}$`, 'i') };
+  if (excludeId) filter._id = { $ne: excludeId };
+  const candidates = await PurchaseBill.find(filter).select('supplierName invoiceNumber invoiceDate grandTotal').lean();
+  return candidates.find((bill) => normalizeForMatch(bill.supplierName) === supplierKey) || null;
+};
+
+// Claims the bill key for the length of one save. Returns a release function, or
+// null when another save of the same bill is running right now.
+const acquireBillSaveLock = async (key) => {
+  if (!key) return async () => {};
+  const tryCreate = async () => {
+    try { await BillSaveLock.create({ _id: key }); return true; }
+    catch (err) { if (err?.code === 11000) return false; throw err; }
+  };
+  let ok = await tryCreate();
+  if (!ok) {
+    // A lock older than 2 minutes belongs to a request that died: take it over.
+    await BillSaveLock.deleteOne({ _id: key, createdAt: { $lt: new Date(Date.now() - 2 * 60 * 1000) } });
+    ok = await tryCreate();
+  }
+  if (!ok) return null;
+  return async () => { await BillSaveLock.deleteOne({ _id: key }).catch(() => {}); };
+};
+const BILL_SAVE_IN_PROGRESS = 'Ye bill abhi save ho raha hai (doosri baar Save daba ya doosre device se). Duplicate nahi banega — list refresh karke check karein.';
 
 const levenshtein = (a, b) => {
   const m = a.length;
@@ -892,10 +933,7 @@ const checkDuplicateBill = async (req, res) => {
     const invoiceNumber = String(req.query.invoiceNumber || '').trim();
     if (!supplierName || !invoiceNumber) return res.json({ duplicate: false });
 
-    const duplicate = await PurchaseBill.findOne({
-      supplierName: new RegExp(`^${supplierName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
-      invoiceNumber
-    }).lean();
+    const duplicate = await findDuplicatePurchaseBill(supplierName, invoiceNumber);
 
     return res.json({
       duplicate: !!duplicate,
@@ -913,6 +951,7 @@ const checkDuplicateBill = async (req, res) => {
 };
 
 const createPurchaseBill = async (req, res) => {
+  let releaseLock = null;
   try {
     const supplierName = String(req.body.supplierName || '').trim();
     const invoiceNumber = String(req.body.invoiceNumber || '').trim();
@@ -925,14 +964,18 @@ const createPurchaseBill = async (req, res) => {
 
     const fromUpload = req.body.uploadId ? await BillUpload.findById(req.body.uploadId) : null;
 
-    const duplicate = await PurchaseBill.findOne({ supplierName: new RegExp(`^${supplierName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), invoiceNumber });
+    // Claim the bill before checking, so two saves of it running at once can't both pass the check.
+    releaseLock = await acquireBillSaveLock(purchaseBillKey(supplierName, invoiceNumber));
+    if (!releaseLock) return res.status(409).json({ message: BILL_SAVE_IN_PROGRESS });
+
+    const duplicate = await findDuplicatePurchaseBill(supplierName, invoiceNumber);
     if (duplicate) {
       // The mobile upload's bill is already in the ledger — close the upload instead of leaving it Pending.
       if (fromUpload && fromUpload.status !== 'Done') {
         await BillUpload.updateOne({ _id: fromUpload._id }, { $set: { status: 'Done', purchaseBillId: duplicate._id, completedAt: new Date(), remark: 'Bill pehle se saved tha' } });
         return res.status(409).json({ message: 'Ye supplier invoice pehle se saved hai. Mobile upload ko Done mark kar diya.', uploadClosed: true });
       }
-      return res.status(409).json({ message: 'This supplier invoice is already saved' });
+      return res.status(409).json({ message: `Ye bill pehle se saved hai: ${duplicate.supplierName} invoice ${duplicate.invoiceNumber}. Same bill dubara save nahi hoga aur stock dubara add nahi hoga.` });
     }
 
     const typoCheck = await ensureNoTypoSupplier(supplierName, String(req.body.confirmNewSupplier || ''));
@@ -1090,6 +1133,8 @@ const createPurchaseBill = async (req, res) => {
   } catch (err) {
     console.error('[Error] createPurchaseBill:', err.message);
     return res.status(400).json({ message: err.message || 'Could not save purchase bill' });
+  } finally {
+    if (releaseLock) await releaseLock();
   }
 };
 
@@ -1108,8 +1153,8 @@ const updatePurchaseBill = async (req, res) => {
     if (!supplierName || !invoiceNumber || !invoiceDate) return res.status(400).json({ message: 'Supplier name, invoice number and invoice date are required' });
     if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ message: 'Add at least one medicine' });
 
-    const duplicate = await PurchaseBill.findOne({ _id: { $ne: billId }, supplierName: new RegExp(`^${supplierName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), invoiceNumber });
-    if (duplicate) return res.status(409).json({ message: 'Is supplier ki ye invoice already kisi aur bill me save hai' });
+    const duplicate = await findDuplicatePurchaseBill(supplierName, invoiceNumber, billId);
+    if (duplicate) return res.status(409).json({ message: `Is party ka invoice ${duplicate.invoiceNumber} already kisi aur bill me save hai` });
 
     const number = (value, fallback = 0) => value === '' || value === null || value === undefined ? fallback : Number(value);
     const preItems = items.map((item, index) => {
@@ -1230,6 +1275,7 @@ const updatePurchaseBill = async (req, res) => {
 const getPurchaseBills = async (req, res) => {
   try {
     const { search = '', supplier, from, to, status, page = 1, limit = 50 } = req.query;
+    const duplicatesOnly = ['1', 'true'].includes(String(req.query.duplicates || ''));
     const filter = {};
     if (search) {
       const q = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
@@ -1237,17 +1283,45 @@ const getPurchaseBills = async (req, res) => {
     }
     if (supplier) filter.supplierName = new RegExp(`^${supplier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
     if (status && status !== 'ALL' && status !== 'all') filter.paymentStatus = status;
-    if (from || to) {
+    // Duplicate view looks across all dates: a copy can be saved on a different day than the original.
+    if ((from || to) && !duplicatesOnly) {
       filter.invoiceDate = {};
       if (from) filter.invoiceDate.$gte = new Date(from);
       if (to) filter.invoiceDate.$lte = new Date(new Date(to).setHours(23, 59, 59, 999));
     }
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.min(200, Math.max(1, parseInt(limit, 10) || 50));
-    const [bills, total] = await Promise.all([
-      PurchaseBill.find(filter).sort({ invoiceDate: -1, createdAt: -1 }).skip((pageNum - 1) * limitNum).limit(limitNum).lean(),
-      PurchaseBill.countDocuments(filter)
-    ]);
+
+    // Bills that share party + invoice number with another bill (across all bills).
+    const keyed = await PurchaseBill.find({}).select('supplierName invoiceNumber').lean();
+    const groups = new Map();
+    for (const b of keyed) {
+      const key = purchaseBillKey(b.supplierName, b.invoiceNumber);
+      if (!key) continue;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(String(b._id));
+    }
+    const duplicateKeyById = new Map();
+    for (const [key, ids] of groups) if (ids.length > 1) ids.forEach((id) => duplicateKeyById.set(id, key));
+
+    let bills;
+    let total;
+    if (duplicatesOnly) {
+      filter._id = { $in: [...duplicateKeyById.keys()].map((id) => new mongoose.Types.ObjectId(id)) };
+      // Copies of one bill sit next to each other, newest bill first.
+      const all = await PurchaseBill.find(filter).sort({ invoiceDate: -1, createdAt: -1 }).lean();
+      const groupOrder = new Map();
+      all.forEach((b) => { const key = duplicateKeyById.get(String(b._id)); if (!groupOrder.has(key)) groupOrder.set(key, groupOrder.size); });
+      all.sort((a, b) => groupOrder.get(duplicateKeyById.get(String(a._id))) - groupOrder.get(duplicateKeyById.get(String(b._id))) || new Date(a.createdAt) - new Date(b.createdAt));
+      total = all.length;
+      bills = all.slice((pageNum - 1) * limitNum, pageNum * limitNum);
+    } else {
+      [bills, total] = await Promise.all([
+        PurchaseBill.find(filter).sort({ invoiceDate: -1, createdAt: -1 }).skip((pageNum - 1) * limitNum).limit(limitNum).lean(),
+        PurchaseBill.countDocuments(filter)
+      ]);
+    }
+    bills.forEach((b) => { b.isDuplicate = duplicateKeyById.has(String(b._id)); });
     const summary = bills.reduce((acc, b) => {
       acc.totalBills += 1;
       acc.totalPurchased += Number(b.grandTotal || 0);
@@ -1255,7 +1329,7 @@ const getPurchaseBills = async (req, res) => {
       acc.totalDue += Number(b.balanceDue ?? Math.max(0, (b.grandTotal || 0) - (b.amountPaid || 0)));
       return acc;
     }, { totalBills: 0, totalPurchased: 0, totalPaid: 0, totalDue: 0 });
-    return res.json({ bills, summary, total, page: pageNum, limit: limitNum });
+    return res.json({ bills, summary, total, page: pageNum, limit: limitNum, duplicateBillCount: duplicateKeyById.size });
   } catch (err) {
     console.error('[Error] getPurchaseBills:', err.message);
     return res.status(500).json({ message: 'Could not load purchase bills' });
@@ -1728,11 +1802,35 @@ const getBillUploads = async (req, res) => {
   try {
     const status = String(req.query.status || 'Pending');
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 300);
+    const search = String(req.query.search || '').trim();
     const filter = status === 'all' ? {} : { status };
-    const [uploads, pendingCount] = await Promise.all([
-      BillUpload.find(filter).sort({ createdAt: -1 }).limit(limit).select('-scanData').lean(),
+    if (search) {
+      // Match the note, who sent it, the AI-read party / invoice no., or the saved bill's party / invoice no.
+      const q = new RegExp(escapeRegex(search), 'i');
+      const bills = await PurchaseBill.find({ $or: [{ supplierName: q }, { invoiceNumber: q }] }).select('_id').limit(500).lean();
+      filter.$or = [
+        { note: q }, { remark: q }, { uploadedBy: q },
+        { 'scanData.supplierName': q }, { 'scanData.invoiceNumber': q },
+        ...(bills.length ? [{ purchaseBillId: { $in: bills.map((b) => b._id) } }] : [])
+      ];
+    }
+    const [rawUploads, pendingCount] = await Promise.all([
+      BillUpload.find(filter).sort({ createdAt: -1 }).limit(limit)
+        .select('pages note status uploadedBy purchaseBillId remark completedAt createdAt updatedAt scanData.supplierName scanData.invoiceNumber scanData.invoiceDate')
+        .populate('purchaseBillId', 'supplierName invoiceNumber invoiceDate grandTotal')
+        .lean(),
       BillUpload.countDocuments({ status: 'Pending' })
     ]);
+    const uploads = rawUploads.map(({ scanData, purchaseBillId, ...upload }) => {
+      const bill = purchaseBillId && typeof purchaseBillId === 'object' ? purchaseBillId : null;
+      return {
+        ...upload,
+        purchaseBillId: bill ? bill._id : purchaseBillId,
+        supplierName: bill?.supplierName || scanData?.supplierName || '',
+        invoiceNumber: bill?.invoiceNumber || scanData?.invoiceNumber || '',
+        grandTotal: bill?.grandTotal ?? null
+      };
+    });
     return res.json({ uploads, pendingCount });
   } catch (err) {
     return res.status(500).json({ message: err.message });
@@ -2284,6 +2382,7 @@ const mergeSupplierParties = async (req, res) => {
 
 // ADMIN: Manually add an old purchase bill to the supplier ledger (no stock added)
 const createManualSupplierBill = async (req, res) => {
+  let releaseLock = null;
   try {
     const supplierName = String(req.body.supplierName || '').trim();
     const invoiceNumber = String(req.body.invoiceNumber || '').trim();
@@ -2295,8 +2394,11 @@ const createManualSupplierBill = async (req, res) => {
       return res.status(400).json({ message: 'Supplier name, invoice number and bill amount are required' });
     }
 
-    const duplicate = await PurchaseBill.findOne({ supplierName: new RegExp(`^${supplierName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'), invoiceNumber });
-    if (duplicate) return res.status(409).json({ message: 'This supplier invoice is already saved' });
+    releaseLock = await acquireBillSaveLock(purchaseBillKey(supplierName, invoiceNumber));
+    if (!releaseLock) return res.status(409).json({ message: BILL_SAVE_IN_PROGRESS });
+
+    const duplicate = await findDuplicatePurchaseBill(supplierName, invoiceNumber);
+    if (duplicate) return res.status(409).json({ message: `Ye bill pehle se saved hai: ${duplicate.supplierName} invoice ${duplicate.invoiceNumber}` });
 
     const typoCheckManual = await ensureNoTypoSupplier(supplierName, String(req.body.confirmNewSupplier || ''));
     if (typoCheckManual) {
@@ -2382,6 +2484,8 @@ const createManualSupplierBill = async (req, res) => {
   } catch (err) {
     console.error('[Error] createManualSupplierBill:', err.message);
     return res.status(500).json({ message: err.message || 'Old bill add nahi ho saka' });
+  } finally {
+    if (releaseLock) await releaseLock();
   }
 };
 

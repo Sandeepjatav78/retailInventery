@@ -18,7 +18,9 @@ const CreditSchema = new mongoose.Schema({
       invoiceNo: { type: String },
       billAmount: { type: Number },
       billDate: { type: Date },
-      billStatus: { type: String, enum: ['Pending', 'Partial', 'Paid'], default: 'Pending' }
+      billStatus: { type: String, enum: ['Pending', 'Partial', 'Paid'], default: 'Pending' },
+      // Amount of this bill already paid (payments are applied oldest bill first)
+      billPaid: { type: Number, default: 0 }
     }
   ],
 

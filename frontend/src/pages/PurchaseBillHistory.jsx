@@ -27,6 +27,8 @@ const PurchaseBillHistory = () => {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editErrors, setEditErrors] = useState({});
   const [deletingId, setDeletingId] = useState(null);
+  const [duplicatesOnly, setDuplicatesOnly] = useState(false);
+  const [duplicateBillCount, setDuplicateBillCount] = useState(0);
 
   const emptyEditItem = () => ({ productName: '', packing: '', batchNumber: '', manufacturer: '', hsnCode: '', expiryDate: '', quantity: '1', freeQuantity: '0', mrp: '', rate: '', netRate: '', sellingPrice: '', discount: '0', gst: '5', amount: '' });
 
@@ -45,12 +47,14 @@ const PurchaseBillHistory = () => {
       if (status !== 'ALL') params.set('status', status);
       if (from) params.set('from', from);
       if (to) params.set('to', to);
+      if (duplicatesOnly) params.set('duplicates', '1');
       params.set('page', page);
       params.set('limit', limit);
       const res = await api.get(`/medicines/purchase-bills?${params.toString()}`);
       setBills(res.data.bills || []);
       setSummary(res.data.summary || {});
       setTotal(res.data.total || 0);
+      setDuplicateBillCount(res.data.duplicateBillCount || 0);
     } catch (err) {
       console.error(err);
       alert('Purchase bill history load nahi ho saki.');
@@ -59,7 +63,9 @@ const PurchaseBillHistory = () => {
     }
   };
 
-  useEffect(() => { fetchBills(); }, [page]);
+  useEffect(() => { fetchBills(); }, [page, duplicatesOnly]);
+
+  const toggleDuplicates = () => { setPage(1); setDuplicatesOnly((v) => !v); };
 
   const applyFilters = () => { setPage(1); fetchBills(); };
 
@@ -201,6 +207,24 @@ const PurchaseBillHistory = () => {
 
   const totalPages = useMemo(() => Math.max(1, Math.ceil(total / limit)), [total, limit]);
 
+  // Days from invoice date to full payment, or how long the bill has been unpaid.
+  const paymentDays = (bill) => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const invoiceDate = new Date(bill.invoiceDate);
+    const due = Number(bill.balanceDue ?? Math.max(0, (bill.grandTotal || 0) - (bill.amountPaid || 0)));
+    if (due > 0.5) return { text: `${Math.max(0, Math.floor((Date.now() - invoiceDate) / DAY))} din se baaki`, cls: 'text-red-600' };
+    const history = [...(bill.paymentHistory || [])].filter((p) => p?.date).sort((x, y) => new Date(x.date) - new Date(y.date));
+    let paid = 0;
+    for (const p of history) {
+      paid += Number(p.amount) || 0;
+      if (paid >= Number(bill.grandTotal || 0) - 0.5) {
+        const days = Math.max(0, Math.round((new Date(p.date) - invoiceDate) / DAY));
+        return { text: days === 0 ? 'Usi din paid' : `${days} din me paid`, cls: 'text-green-700' };
+      }
+    }
+    return null;
+  };
+
   const statusBadge = (bill) => {
     const due = Number(bill.balanceDue ?? Math.max(0, (bill.grandTotal || 0) - (bill.amountPaid || 0)));
     const statusText = bill.paymentStatus || (due <= 0 ? 'Paid' : (Number(bill.amountPaid || 0) > 0 ? 'Partial' : 'Credit'));
@@ -285,6 +309,19 @@ const PurchaseBillHistory = () => {
         <button onClick={applyFilters} className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold shadow-xs transition-colors">
           🔍 Apply Filters
         </button>
+        <button
+          type="button"
+          onClick={toggleDuplicates}
+          title="Same party + same invoice no. wale bills ek saath upar dikhayein"
+          className={`px-5 py-2.5 rounded-xl text-sm font-bold shadow-xs transition-colors border ${duplicatesOnly ? 'bg-red-600 hover:bg-red-700 text-white border-red-600' : duplicateBillCount > 0 ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-300' : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-300'}`}
+        >
+          {duplicatesOnly ? '✖ Duplicate filter hatayein' : `⚠️ Same Bill No. (${duplicateBillCount})`}
+        </button>
+        {duplicatesOnly && (
+          <p className="w-full text-xs font-semibold text-red-700">
+            Sirf duplicate bills dikh rahe hain (saari dates se) — ek hi bill ki copies ek saath hain. Extra copy Delete karein, uska stock bhi wapas hat jayega.
+          </p>
+        )}
       </div>
 
       {/* BILLS TABLE */}
@@ -317,14 +354,20 @@ const PurchaseBillHistory = () => {
                 const expanded = expandedId === bill._id;
                 return (
                   <React.Fragment key={bill._id}>
-                    <tr className={`hover:bg-slate-50/80 transition-colors cursor-pointer ${expanded ? 'bg-teal-50/40' : ''}`} onClick={() => setExpandedId(expanded ? null : bill._id)}>
+                    <tr className={`hover:bg-slate-50/80 transition-colors cursor-pointer ${expanded ? 'bg-teal-50/40' : bill.isDuplicate ? 'bg-red-50/60' : ''}`} onClick={() => setExpandedId(expanded ? null : bill._id)}>
                       <td className="px-4 py-3 font-semibold text-slate-600 whitespace-nowrap">{dateFmt(bill.invoiceDate)}</td>
                       <td className="px-4 py-3 font-bold text-slate-800">{bill.supplierName}</td>
-                      <td className="px-4 py-3 font-bold text-slate-800 whitespace-nowrap">{bill.invoiceNumber}</td>
+                      <td className="px-4 py-3 font-bold text-slate-800 whitespace-nowrap">
+                        {bill.invoiceNumber}
+                        {bill.isDuplicate && <span className="ml-2 px-1.5 py-0.5 rounded bg-red-100 text-red-700 border border-red-200 text-[10px] font-extrabold uppercase">Duplicate</span>}
+                      </td>
                       <td className="px-4 py-3 text-right font-extrabold text-slate-800">{money(bill.grandTotal)}</td>
                       <td className="px-4 py-3 text-right font-bold text-green-700">{money(bill.amountPaid)}</td>
                       <td className="px-4 py-3 text-right font-extrabold text-red-600">{money(due)}</td>
-                      <td className="px-4 py-3 text-center">{statusBadge(bill)}</td>
+                      <td className="px-4 py-3 text-center">
+                        {statusBadge(bill)}
+                        {paymentDays(bill) && <div className={`mt-1 text-[10px] font-bold whitespace-nowrap ${paymentDays(bill).cls}`}>{paymentDays(bill).text}</div>}
+                      </td>
                       <td className="px-4 py-3 text-center font-bold text-slate-600">{(bill.items || []).length}</td>
                       <td className="px-4 py-3 text-center">
                         {(bill.billImages?.length > 0 || bill.billImage) ? (
