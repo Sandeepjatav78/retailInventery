@@ -244,7 +244,7 @@ const runReprice = async ({ userRole } = {}) => {
 
 const applyReprice = async (req, res) => {
   if (req.body?.confirm !== CONFIRM_APPLY) {
-    return res.status(400).json({ message: `Body me confirm: "${CONFIRM_APPLY}" bhejo` });
+    return res.status(400).json({ message: `Send confirm: "${CONFIRM_APPLY}" in the request body` });
   }
 
   let claimed = false;
@@ -252,7 +252,7 @@ const applyReprice = async (req, res) => {
     claimed = await claimRun();
     if (!claimed) {
       const marker = await getMarker();
-      return res.status(409).json({ message: 'Price update pehle hi chal chuka hai', status: marker?.value?.status });
+      return res.status(409).json({ message: 'The price update has already been run', status: marker?.value?.status });
     }
     const result = await runReprice({ userRole: req.user?.role });
     return res.json({ success: true, ...result });
@@ -262,7 +262,7 @@ const applyReprice = async (req, res) => {
       await setMarkerStatus('failed', { 'value.error': err.message })
         .catch((markerErr) => console.error('Marker update failed:', markerErr.message));
     }
-    return res.status(500).json({ message: `Update poora nahi hua, dobara chala sakte ho: ${err.message}` });
+    return res.status(500).json({ message: `Update did not finish; you can run it again: ${err.message}` });
   }
 };
 
@@ -294,7 +294,7 @@ const runUndo = async ({ userRole } = {}) => {
 
 const undoReprice = async (req, res) => {
   if (req.body?.confirm !== CONFIRM_UNDO) {
-    return res.status(400).json({ message: `Body me confirm: "${CONFIRM_UNDO}" bhejo` });
+    return res.status(400).json({ message: `Send confirm: "${CONFIRM_UNDO}" in the request body` });
   }
 
   try {
@@ -304,7 +304,7 @@ const undoReprice = async (req, res) => {
     );
     if (!claimed) {
       const marker = await getMarker();
-      return res.status(409).json({ message: 'Undo karne ke liye kuch nahi hai', status: marker?.value?.status || 'not_run' });
+      return res.status(409).json({ message: 'Nothing to undo', status: marker?.value?.status || 'not_run' });
     }
 
     try {

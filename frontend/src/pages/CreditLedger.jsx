@@ -25,7 +25,7 @@ const CreditLedger = () => {
   const [accountView, setAccountView] = useState('active');
   const [sortBy, setSortBy] = useState('due-desc');
 
-  // --- Quick entry bar: name -> amount -> Enter. Udhar adds due, Jama records payment. ---
+  // --- Quick entry bar: name -> amount -> Enter. 'udhar' (Credit) adds due, 'jama' (Payment) records a payment. ---
   const emptyQuick = { creditId: '', customerName: '', customerPhone: '', amount: '', type: 'udhar', paymentMode: 'Cash', note: '' };
   const [quick, setQuick] = useState(emptyQuick);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -262,11 +262,11 @@ const CreditLedger = () => {
       const updated = res.data.data;
       setCredits((prev) => (prev.some((c) => c._id === updated._id) ? prev.map((c) => (c._id === updated._id ? updated : c)) : [updated, ...prev]));
       setSelectedCredit(updated);
-      setQuickMsg({ ok: true, text: `✓ ${updated.customerName}: ₹${amount.toFixed(2)} ${type === 'udhar' ? 'udhar jud gaya' : 'jama ho gaya'} · Ab baaki ₹${Number(updated.remainingAmount || 0).toFixed(2)}` });
+      setQuickMsg({ ok: true, text: `✓ ${updated.customerName}: ₹${amount.toFixed(2)} ${type === 'udhar' ? 'credit added' : 'payment received'} · Balance now ₹${Number(updated.remainingAmount || 0).toFixed(2)}` });
       setQuick({ ...emptyQuick, type });
       setTimeout(() => quickNameRef.current?.focus(), 0);
     } catch (err) {
-      setQuickMsg({ ok: false, text: err.response?.data?.error || 'Entry save nahi hui' });
+      setQuickMsg({ ok: false, text: err.response?.data?.error || 'Could not save the entry' });
     } finally {
       setQuickBusy(false);
     }
@@ -401,7 +401,7 @@ const CreditLedger = () => {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <strong style={{ fontSize: 14, color: '#0f172a' }}>⚡ Quick Entry</strong>
           <div style={{ display: 'flex', border: '1px solid #cbd5e1', borderRadius: 8, overflow: 'hidden' }}>
-            {[['udhar', '➕ Udhar'], ['jama', '✅ Jama']].map(([value, label]) => (
+            {[['udhar', '➕ Credit'], ['jama', '✅ Payment']].map(([value, label]) => (
               <button key={value} type="button" onClick={() => setQuick((p) => ({ ...p, type: value }))}
                 style={{ padding: '8px 14px', fontWeight: 700, fontSize: 13, border: 'none', cursor: 'pointer', background: quick.type === value ? (value === 'udhar' ? '#dc2626' : '#16a34a') : '#fff', color: quick.type === value ? '#fff' : '#475569' }}>
                 {label}
@@ -414,7 +414,7 @@ const CreditLedger = () => {
               type="text"
               className="form-input"
               style={{ margin: 0 }}
-              placeholder="Customer naam ya phone..."
+              placeholder="Customer name or phone..."
               value={quick.customerName}
               onChange={(e) => { setQuick((p) => ({ ...p, customerName: e.target.value, creditId: '' })); setQuickOpen(true); }}
               onFocus={() => setQuickOpen(true)}
@@ -435,7 +435,7 @@ const CreditLedger = () => {
             )}
           </div>
           {!quick.creditId && (
-            <input type="text" className="form-input" style={{ margin: 0, flex: '1 1 130px' }} placeholder="Phone (naye ke liye)"
+            <input type="text" className="form-input" style={{ margin: 0, flex: '1 1 130px' }} placeholder="Phone (for new customer)"
               value={quick.customerPhone} onChange={(e) => setQuick((p) => ({ ...p, customerPhone: e.target.value }))} />
           )}
           <input
@@ -452,7 +452,7 @@ const CreditLedger = () => {
           />
           {quick.type === 'jama' && quickPicked && Number(quickPicked.remainingAmount) > 0 && (
             <button type="button" className="btn-secondary" style={{ margin: 0 }} onClick={() => setQuick((p) => ({ ...p, amount: String(Number(quickPicked.remainingAmount).toFixed(2)) }))}>
-              Pura ₹{Number(quickPicked.remainingAmount).toFixed(0)}
+              Full ₹{Number(quickPicked.remainingAmount).toFixed(0)}
             </button>
           )}
           {quick.type === 'jama' && (
@@ -466,17 +466,17 @@ const CreditLedger = () => {
             value={quick.note} onChange={(e) => setQuick((p) => ({ ...p, note: e.target.value }))}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitQuick(); } }} />
           <button type="button" className="btn-primary" style={{ margin: 0, width: 'auto', background: quick.type === 'udhar' ? '#dc2626' : '#16a34a' }} disabled={quickBusy} onClick={() => submitQuick()}>
-            {quickBusy ? 'Saving...' : quick.type === 'udhar' ? 'Udhar Save ↵' : 'Jama Save ↵'}
+            {quickBusy ? 'Saving...' : quick.type === 'udhar' ? 'Save Credit ↵' : 'Save Payment ↵'}
           </button>
         </div>
         {quickPicked && (
           <p style={{ margin: '8px 0 0', fontSize: 12, color: '#475569' }}>
-            Khata: <b>{quickPicked.customerName}</b> · Abhi baaki <b style={{ color: '#dc2626' }}>₹{Number(quickPicked.remainingAmount || 0).toFixed(2)}</b>
-            <button type="button" onClick={() => { setQuick((p) => ({ ...p, creditId: '', customerName: '', customerPhone: '' })); quickNameRef.current?.focus(); }} style={{ marginLeft: 8, border: 'none', background: 'none', color: '#0d9488', cursor: 'pointer', fontWeight: 700 }}>badlein</button>
+            Account: <b>{quickPicked.customerName}</b> · Balance due <b style={{ color: '#dc2626' }}>₹{Number(quickPicked.remainingAmount || 0).toFixed(2)}</b>
+            <button type="button" onClick={() => { setQuick((p) => ({ ...p, creditId: '', customerName: '', customerPhone: '' })); quickNameRef.current?.focus(); }} style={{ marginLeft: 8, border: 'none', background: 'none', color: '#0d9488', cursor: 'pointer', fontWeight: 700 }}>change</button>
           </p>
         )}
         {!quickPicked && quick.customerName.trim() && quickMatches.length === 0 && quick.type === 'udhar' && (
-          <p style={{ margin: '8px 0 0', fontSize: 12, color: '#b45309' }}>Naya khata banega: "{quick.customerName.trim()}"</p>
+          <p style={{ margin: '8px 0 0', fontSize: 12, color: '#b45309' }}>A new account will be created: "{quick.customerName.trim()}"</p>
         )}
         {quickMsg && <p style={{ margin: '8px 0 0', fontSize: 13, fontWeight: 700, color: quickMsg.ok ? '#15803d' : '#dc2626' }}>{quickMsg.text}</p>}
       </div>
@@ -700,7 +700,7 @@ const CreditLedger = () => {
                           className="form-input"
                         />
                         <button type="button" className="btn-secondary" style={{ marginTop: 6 }} onClick={() => setPaymentAmount(String(Number(selectedCredit.remainingAmount || 0).toFixed(2)))}>
-                          Pura baaki ₹{Number(selectedCredit.remainingAmount || 0).toFixed(2)}
+                          Full balance ₹{Number(selectedCredit.remainingAmount || 0).toFixed(2)}
                         </button>
                       </div>
 

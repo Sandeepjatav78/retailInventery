@@ -59,7 +59,7 @@ const ProfitStockReport = () => {
       setData(res.data);
     } catch (err) {
       setData(null);
-      alert(err.response?.data?.message || 'Report load nahi ho saki.');
+      alert(err.response?.data?.message || 'Could not load the report.');
     } finally {
       setLoading(false);
     }
@@ -76,7 +76,7 @@ const ProfitStockReport = () => {
     <div className="max-w-7xl mx-auto space-y-5">
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
         <h1 className="text-xl font-extrabold text-slate-900">📊 Profit & Stock Report</h1>
-        <p className="text-xs text-slate-500 mt-1">Profit = bikri − CP (cost price). Stock = kitna maal bacha hai aur kitna bika, CP ke hisaab se. Party days = party ko bill ka payment kitne din me kiya.</p>
+        <p className="text-xs text-slate-500 mt-1">Profit = sales − CP (cost price). Stock = how much stock is left and how much was sold, at CP. Party days = how many days it took to pay each party's bill.</p>
       </div>
 
       <div className="flex flex-wrap gap-3 items-end">
@@ -87,13 +87,13 @@ const ProfitStockReport = () => {
         </div>
         {tab === 'profit' && (
           <div className="flex rounded-lg border border-slate-300 overflow-hidden text-sm font-bold bg-white">
-            {[['day', 'Roz'], ['month', 'Mahina'], ['year', 'Saal']].map(([value, label]) => (
+            {[['day', 'Daily'], ['month', 'Monthly'], ['year', 'Yearly']].map(([value, label]) => (
               <button key={value} onClick={() => pickGroup(value)} className={`px-4 py-2 ${groupBy === value ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{label}</button>
             ))}
           </div>
         )}
         <div>
-          <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">{tab === 'party' ? 'Bill date se' : 'From'}</label>
+          <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">{tab === 'party' ? 'Bill date from' : 'From'}</label>
           <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white" />
         </div>
         <div>
@@ -118,23 +118,23 @@ const ProfitView = ({ data, groupBy }) => {
   return (
     <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card label="Total Bikri" value={money(t.sales)} hint={`${t.bills} bills`} />
-        <Card label="CP (Cost)" value={money(t.cost)} hint="Biki dawai ki laagat" />
+        <Card label="Total Sales" value={money(t.sales)} hint={`${t.bills} bills`} />
+        <Card label="CP (Cost)" value={money(t.cost)} hint="Cost of medicines sold" />
         <Card label="Profit" value={money(t.profit)} tone={t.profit >= 0 ? 'green' : 'red'} />
-        <Card label="Margin" value={`${t.marginPercent}%`} tone="indigo" hint="Profit ÷ bikri" />
+        <Card label="Margin" value={`${t.marginPercent}%`} tone="indigo" hint="Profit ÷ sales" />
       </div>
       {t.unknownCostSales !== 0 && (
         <p className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-          ⚠️ {money(t.unknownCostSales)} ki bikri aise items ki hai jinka CP nahi pata (manual item, stock me nahi) — ye profit me shamil nahi.
+          ⚠️ {money(t.unknownCostSales)} of sales are items with unknown CP (manual items, not in stock) — not included in profit.
         </p>
       )}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 font-extrabold">
             <tr>
-              <th className="px-4 py-3 text-left">{groupBy === 'day' ? 'Din' : groupBy === 'month' ? 'Mahina' : 'Saal'}</th>
+              <th className="px-4 py-3 text-left">{groupBy === 'day' ? 'Day' : groupBy === 'month' ? 'Month' : 'Year'}</th>
               <th className="px-4 py-3 text-right">Bills</th>
-              <th className="px-4 py-3 text-right">Bikri</th>
+              <th className="px-4 py-3 text-right">Sales</th>
               <th className="px-4 py-3 text-right">CP</th>
               <th className="px-4 py-3 text-right">Profit</th>
               <th className="px-4 py-3 text-right">Margin</th>
@@ -142,7 +142,7 @@ const ProfitView = ({ data, groupBy }) => {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {data.rows.length === 0 ? (
-              <tr><td colSpan="6" className="text-center py-8 text-slate-400 italic">Is time me koi bikri nahi.</td></tr>
+              <tr><td colSpan="6" className="text-center py-8 text-slate-400 italic">No sales in this period.</td></tr>
             ) : data.rows.map((r) => (
               <tr key={r.period} className="hover:bg-slate-50">
                 <td className="px-4 py-2.5 font-bold text-slate-700">{periodLabel(r.period, groupBy)}</td>
@@ -165,33 +165,33 @@ const StockView = ({ data }) => {
   return (
     <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card label="Bacha Stock (CP)" value={money(t.leftCpValue)} hint={`${qtyFmt(t.leftQty)} qty · ${data.itemCount} items`} tone="teal" />
-        <Card label="Bacha Stock (MRP)" value={money(t.leftMrpValue)} />
-        <Card label="Bika (CP)" value={money(t.soldCpValue)} hint={`${qtyFmt(t.soldQty)} qty, chune gaye dates me`} tone="indigo" />
-        <Card label="Bika (Sale value)" value={money(t.soldSaleValue)} tone="green" />
+        <Card label="Stock Left (CP)" value={money(t.leftCpValue)} hint={`${qtyFmt(t.leftQty)} qty · ${data.itemCount} items`} tone="teal" />
+        <Card label="Stock Left (MRP)" value={money(t.leftMrpValue)} />
+        <Card label="Sold (CP)" value={money(t.soldCpValue)} hint={`${qtyFmt(t.soldQty)} qty in the selected dates`} tone="indigo" />
+        <Card label="Sold (Sale value)" value={money(t.soldSaleValue)} tone="green" />
       </div>
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-[11px] uppercase text-slate-500 font-extrabold">
             <tr>
               <th className="px-4 py-3 text-left">Medicine</th>
-              <th className="px-4 py-3 text-right">Bacha Qty</th>
-              <th className="px-4 py-3 text-right">Bacha (CP)</th>
-              <th className="px-4 py-3 text-right">Bika Qty</th>
-              <th className="px-4 py-3 text-right">Bika (CP)</th>
-              <th className="px-4 py-3 text-right">Bika (Sale)</th>
+              <th className="px-4 py-3 text-right">Left Qty</th>
+              <th className="px-4 py-3 text-right">Left (CP)</th>
+              <th className="px-4 py-3 text-right">Sold Qty</th>
+              <th className="px-4 py-3 text-right">Sold (CP)</th>
+              <th className="px-4 py-3 text-right">Sold (Sale)</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {data.rows.length === 0 ? (
-              <tr><td colSpan="6" className="text-center py-8 text-slate-400 italic">Kuch nahi mila.</td></tr>
+              <tr><td colSpan="6" className="text-center py-8 text-slate-400 italic">Nothing found.</td></tr>
             ) : data.rows.map((r) => (
               <tr key={r.productName} className="hover:bg-slate-50">
                 <td className="px-4 py-2.5 font-bold text-slate-700">{r.productName}{r.batches > 1 && <span className="text-[11px] text-slate-400 font-semibold"> · {r.batches} batch</span>}</td>
                 <td className="px-4 py-2.5 text-right">{qtyFmt(r.leftQty)}</td>
                 <td className="px-4 py-2.5 text-right font-semibold text-teal-700">{money(r.leftCpValue)}</td>
                 <td className="px-4 py-2.5 text-right">{qtyFmt(r.soldQty)}</td>
-                <td className="px-4 py-2.5 text-right font-semibold text-indigo-700">{money(r.soldCpValue)}{r.unknownCostSold !== 0 && <span title="Kuch qty ka CP nahi pata" className="text-amber-600"> *</span>}</td>
+                <td className="px-4 py-2.5 text-right font-semibold text-indigo-700">{money(r.soldCpValue)}{r.unknownCostSold !== 0 && <span title="CP unknown for some qty" className="text-amber-600"> *</span>}</td>
                 <td className="px-4 py-2.5 text-right">{money(r.soldSaleValue)}</td>
               </tr>
             ))}
@@ -210,26 +210,26 @@ const PartyView = ({ data }) => (
           <th className="px-4 py-3 text-left">Party</th>
           <th className="px-4 py-3 text-right">Bills</th>
           <th className="px-4 py-3 text-right">Paid bills</th>
-          <th className="px-4 py-3 text-right">Average din me payment</th>
-          <th className="px-4 py-3 text-right">Sabse zyada din</th>
-          <th className="px-4 py-3 text-right">Baaki bills</th>
-          <th className="px-4 py-3 text-right">Baaki amount</th>
-          <th className="px-4 py-3 text-right">Sabse purana baaki</th>
+          <th className="px-4 py-3 text-right">Average days to pay</th>
+          <th className="px-4 py-3 text-right">Max days</th>
+          <th className="px-4 py-3 text-right">Open bills</th>
+          <th className="px-4 py-3 text-right">Open amount</th>
+          <th className="px-4 py-3 text-right">Oldest open</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-slate-100">
         {data.rows.length === 0 ? (
-          <tr><td colSpan="8" className="text-center py-8 text-slate-400 italic">Koi bill nahi.</td></tr>
+          <tr><td colSpan="8" className="text-center py-8 text-slate-400 italic">No bills.</td></tr>
         ) : data.rows.map((r) => (
           <tr key={r.supplierName} className="hover:bg-slate-50">
             <td className="px-4 py-2.5 font-bold text-slate-700">{r.supplierName}</td>
             <td className="px-4 py-2.5 text-right">{r.bills}</td>
             <td className="px-4 py-2.5 text-right">{r.paidBills}</td>
-            <td className="px-4 py-2.5 text-right font-extrabold text-indigo-700">{r.avgPaidDays === null ? '—' : `${r.avgPaidDays} din`}</td>
-            <td className="px-4 py-2.5 text-right">{r.paidBills ? `${r.maxPaidDays} din` : '—'}</td>
+            <td className="px-4 py-2.5 text-right font-extrabold text-indigo-700">{r.avgPaidDays === null ? '—' : `${r.avgPaidDays} days`}</td>
+            <td className="px-4 py-2.5 text-right">{r.paidBills ? `${r.maxPaidDays} days` : '—'}</td>
             <td className="px-4 py-2.5 text-right">{r.openBills}</td>
             <td className="px-4 py-2.5 text-right font-semibold text-red-600">{r.openBills ? money(r.openAmount) : '—'}</td>
-            <td className={`px-4 py-2.5 text-right font-bold ${r.oldestOpenDays > 60 ? 'text-red-600' : 'text-slate-600'}`}>{r.openBills ? `${r.oldestOpenDays} din se` : '—'}</td>
+            <td className={`px-4 py-2.5 text-right font-bold ${r.oldestOpenDays > 60 ? 'text-red-600' : 'text-slate-600'}`}>{r.openBills ? `${r.oldestOpenDays} days` : '—'}</td>
           </tr>
         ))}
       </tbody>

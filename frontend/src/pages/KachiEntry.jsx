@@ -106,7 +106,7 @@ const KachiEntry = () => {
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="bg-white border border-gray-200 rounded-xl shadow-sm p-5 md:p-6">
           <h2 className="text-xl font-bold text-gray-800 mb-1">Kachi Entry</h2>
-          <p className="text-sm text-gray-500 mb-5">Admin-only quick entries. Staff me ye products nahi dikhte.</p>
+          <p className="text-sm text-gray-500 mb-5">Admin-only quick entries. These products are not shown to staff.</p>
 
           <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
             <div className="lg:col-span-2">

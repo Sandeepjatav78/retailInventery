@@ -32,7 +32,7 @@ if (envFile || !process.env.MONGODB_URI) {
   require('dotenv').config({ path: envFile || path.join(__dirname, '..', '.env'), quiet: true });
 }
 if (!process.env.MONGODB_URI) {
-  console.error('MONGODB_URI nahi mila. MONGODB_URI="..." lagao ya --env <file> do.');
+  console.error('MONGODB_URI not found. Set MONGODB_URI="..." or pass --env <file>.');
   process.exit(1);
 }
 
@@ -60,7 +60,7 @@ const main = async () => {
   console.log(`Connected: ${host} / database "${mongoose.connection.name}" — ${count} medicines, status: ${marker?.value?.status || 'not_run'}`);
 
   if (count === 0) {
-    console.error('Is database me koi medicine nahi hai. Galat database? --db <name> se sahi naam do.');
+    console.error('This database has no medicines. Wrong database? Pass the correct name with --db <name>.');
     return 1;
   }
 
@@ -88,28 +88,28 @@ const main = async () => {
       fs.writeFileSync(csvPath, `${lines.join('\n')}\n`);
       console.log(`\nCSV saved: ${path.resolve(csvPath)}`);
     }
-    console.log('\nSab theek lage to: node scripts/repriceOnce.js apply --yes');
+    console.log('\nIf everything looks right: node scripts/repriceOnce.js apply --yes');
     return 0;
   }
 
   if (!confirmed) {
-    console.error(`\nYe database "${mongoose.connection.name}" me prices badal dega. Pakka hai to --yes lagao.`);
+    console.error(`\nThis will change prices in database "${mongoose.connection.name}". If you are sure, add --yes.`);
     return 1;
   }
 
   if (mode === 'apply') {
     if (!(await reprice.claimRun())) {
-      console.error('Price update pehle hi chal chuka hai (ya abhi chal raha hai). Status:', marker?.value?.status);
+      console.error('The price update has already run (or is running now). Status:', marker?.value?.status);
       return 1;
     }
     try {
       const result = await reprice.runReprice({ userRole: 'admin-script' });
       console.log(`\nDone. ${result.zeroed} selling prices set to 0, then ${result.updated} medicines repriced.`);
-      console.log('Galti lage to: node scripts/repriceOnce.js undo --yes');
+      console.log('If something looks wrong: node scripts/repriceOnce.js undo --yes');
       return 0;
     } catch (err) {
       await reprice.setMarkerStatus('failed', { 'value.error': err.message }).catch(() => {});
-      console.error('Update poora nahi hua, dobara apply chala sakte ho:', err.message);
+      console.error('Update did not finish; you can run apply again:', err.message);
       return 1;
     }
   }
@@ -121,7 +121,7 @@ const main = async () => {
     { $set: { 'value.status': 'undoing', updatedAt: new Date() } }
   );
   if (!claimed) {
-    console.error('Undo karne ke liye kuch nahi hai. Status:', marker?.value?.status || 'not_run');
+    console.error('Nothing to undo. Status:', marker?.value?.status || 'not_run');
     return 1;
   }
   try {
@@ -130,7 +130,7 @@ const main = async () => {
     return 0;
   } catch (err) {
     await reprice.setMarkerStatus('undo_failed', { 'value.error': err.message }).catch(() => {});
-    console.error('Undo poora nahi hua, dobara chalao:', err.message);
+    console.error('Undo did not finish; run it again:', err.message);
     return 1;
   }
 };

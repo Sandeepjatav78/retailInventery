@@ -173,7 +173,7 @@ const SupplierLedger = () => {
       setPartyFormOpen(false);
       fetchLedger();
     } catch (err) {
-      alert(err.response?.data?.message || 'Party details save nahi ho sakin.');
+      alert(err.response?.data?.message || 'Could not save party details.');
     } finally {
       setSavingParty(false);
     }
@@ -184,10 +184,10 @@ const SupplierLedger = () => {
   const handleBulkPayment = async (e) => {
     e.preventDefault();
     const amount = Number(payAmount);
-    if (!activePartyObj || !Number.isFinite(amount) || amount <= 0) return alert('Valid payment amount bharein.');
+    if (!activePartyObj || !Number.isFinite(amount) || amount <= 0) return alert('Enter a valid payment amount.');
     const isRound = bulkPaymentOpen === 'round';
     const maxDue = isRound ? Number(activePartyObj.balanceDue || 0) : selectedDue;
-    if (amount - maxDue > 0.009) return alert(`Amount ${money(amount)} due ${money(maxDue)} se zyada hai.`);
+    if (amount - maxDue > 0.009) return alert(`Amount ${money(amount)} is more than the due ${money(maxDue)}.`);
     try {
       setSubmittingPay(true);
       const res = await api.post('/medicines/supplier-ledger/pay', {
@@ -198,12 +198,12 @@ const SupplierLedger = () => {
         paymentDate: payDate,
         remark: payRemark
       });
-      alert(res.data?.message || 'Payment bills par distribute ho gaya.');
+      alert(res.data?.message || 'Payment spread over the bills.');
       setBulkPaymentOpen(null);
       setSelectedBillIds([]);
       fetchLedger();
     } catch (err) {
-      alert(err.response?.data?.message || 'Bulk payment save nahi ho saka.');
+      alert(err.response?.data?.message || 'Could not save the bulk payment.');
     } finally {
       setSubmittingPay(false);
     }
@@ -231,7 +231,7 @@ const SupplierLedger = () => {
       setBills((prev) => prev.map((bill) => (bill._id === remarkBill._id ? { ...bill, paymentRemarks: remarkText.trim(), notes: remarkText.trim() } : bill)));
       setRemarkBill(null);
     } catch (err) {
-      alert(err.response?.data?.message || 'Remarks save nahi ho sake.');
+      alert(err.response?.data?.message || 'Could not save remarks.');
     } finally {
       setSavingRemark(false);
     }
@@ -241,20 +241,20 @@ const SupplierLedger = () => {
     e.preventDefault();
     const target = mergeTarget.trim();
     if (!selectedParty || !target) return;
-    if (target === selectedParty) return alert('Naya / sahi naam current naam se alag hona chahiye.');
+    if (target === selectedParty) return alert('The new / correct name must be different from the current name.');
     // Typed name matching an existing party (any case) merges into that party's exact spelling.
     const existing = suppliers.find((sup) => sup.supplierName.toLowerCase() === target.toLowerCase() && sup.supplierName !== selectedParty);
     const targetName = existing ? existing.supplierName : target;
-    if (!window.confirm(`'${selectedParty}' ke saare bills '${targetName}' me move karein?`)) return;
+    if (!window.confirm(`Move all bills of '${selectedParty}' to '${targetName}'?`)) return;
     try {
       const res = await api.post('/medicines/supplier-ledger/merge', { sourceName: selectedParty, targetName });
-      alert(res.data?.message || 'Party merge ho gayi.');
+      alert(res.data?.message || 'Party merged.');
       setMergeFormOpen(false);
       setSelectedBillIds([]);
       setSelectedParty(targetName);
       fetchLedger();
     } catch (err) {
-      alert(err.response?.data?.message || 'Party merge nahi ho saki.');
+      alert(err.response?.data?.message || 'Could not merge the party.');
     }
   };
 
@@ -271,7 +271,7 @@ const SupplierLedger = () => {
     e.preventDefault();
     if (!paymentModalBill) return;
     const amt = Number(payAmount);
-    if (!amt || amt <= 0) return alert('Kripya valid payment amount bharein.');
+    if (!amt || amt <= 0) return alert('Please enter a valid payment amount.');
 
     setSubmittingPay(true);
     try {
@@ -281,11 +281,11 @@ const SupplierLedger = () => {
         paymentDate: payDate,
         remark: payRemark
       });
-      alert('✅ Payment record save ho gaya!');
+      alert('✅ Payment recorded!');
       setPaymentModalBill(null);
       fetchLedger();
     } catch (err) {
-      alert(err.response?.data?.message || 'Payment save nahi ho saka.');
+      alert(err.response?.data?.message || 'Could not save the payment.');
     } finally {
       setSubmittingPay(false);
     }
@@ -298,11 +298,11 @@ const SupplierLedger = () => {
       const res = await api.delete(`/medicines/supplier-ledger/${encodeURIComponent(deleteParty.supplierName)}`, {
         data: { force: true }
       });
-      alert(res.data.message || 'Party delete ho gayi.');
+      alert(res.data.message || 'Party deleted.');
       setDeleteParty(null);
       fetchLedger();
     } catch (err) {
-      alert(err.response?.data?.message || 'Party delete nahi ho saki.');
+      alert(err.response?.data?.message || 'Could not delete the party.');
     } finally {
       setDeleting(false);
     }
@@ -328,14 +328,14 @@ const SupplierLedger = () => {
     e.preventDefault();
     const amount = Number(manualForm.billAmount);
     if (!manualForm.supplierName.trim() || !manualForm.invoiceNumber.trim()) {
-      return alert('Supplier name aur invoice number bharna zaroori hai.');
+      return alert('Supplier name and invoice number are required.');
     }
     if (!Number.isFinite(amount) || amount <= 0) {
-      return alert('Kripya valid bill amount bharein.');
+      return alert('Please enter a valid bill amount.');
     }
     const paid = Number(manualForm.amountPaid || 0);
     if (paid > amount) {
-      return alert('Paid amount bill total se zyada nahi ho sakta.');
+      return alert('Paid amount cannot be more than the bill total.');
     }
 
     setSavingManual(true);
@@ -352,11 +352,11 @@ const SupplierLedger = () => {
         paymentProof: manualForm.paymentProof.trim(),
         notes: manualForm.notes.trim()
       });
-      alert(res.data?.message || '✅ Old bill ledger me add ho gaya!');
+      alert(res.data?.message || '✅ Old bill added to the ledger!');
       setShowManualForm(false);
       fetchLedger();
     } catch (err) {
-      alert(err.response?.data?.message || 'Old bill add nahi ho saka.');
+      alert(err.response?.data?.message || 'Could not add the old bill.');
     } finally {
       setSavingManual(false);
     }
@@ -433,7 +433,7 @@ const SupplierLedger = () => {
     }
     if (preset === 'clear') { setDateFrom(''); setDateTo(''); }
   };
-  const rangeLabel = rangeActive ? `${dateFrom ? fmtDay(dateFrom) : 'Shuru se'} → ${dateTo ? fmtDay(dateTo) : 'Aaj tak'}` : '';
+  const rangeLabel = rangeActive ? `${dateFrom ? fmtDay(dateFrom) : 'Beginning'} → ${dateTo ? fmtDay(dateTo) : 'Today'}` : '';
   const partyBillsAll = selectedParty ? bills.filter((bill) => String(bill.supplierName).toLowerCase() === selectedParty.toLowerCase()) : [];
   const overallRange = rangeStats(bills);
   const partyRange = rangeStats(partyBillsAll);
@@ -453,8 +453,8 @@ const SupplierLedger = () => {
   const submitEditPayment = async (isDelete = false) => {
     if (!editPayment || !activePartyObj) return;
     const amount = Number(editPayForm.amount);
-    if (!isDelete && (!Number.isFinite(amount) || amount <= 0)) return alert('Valid amount bharein.');
-    if (isDelete && !window.confirm(`${money(editPayment.amount)} ka ye payment hata dein? Iske bills ka due wapas badh jayega.`)) return;
+    if (!isDelete && (!Number.isFinite(amount) || amount <= 0)) return alert('Enter a valid amount.');
+    if (isDelete && !window.confirm(`Remove this payment of ${money(editPayment.amount)}? The due on its bills will go back up.`)) return;
     setSavingEditPay(true);
     try {
       const res = await api.put('/medicines/supplier-ledger/payment', {
@@ -467,12 +467,12 @@ const SupplierLedger = () => {
         paymentMode: editPayForm.paymentMode,
         remark: editPayForm.remark
       });
-      alert(res.data?.message || 'Payment update ho gaya.');
+      alert(res.data?.message || 'Payment updated.');
       setEditPayment(null);
       setExpandedPayment(null);
       fetchLedger();
     } catch (err) {
-      alert(err.response?.data?.message || 'Payment update nahi ho saka.');
+      alert(err.response?.data?.message || 'Could not update the payment.');
     } finally {
       setSavingEditPay(false);
     }
@@ -483,7 +483,7 @@ const SupplierLedger = () => {
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <p className="text-xs font-extrabold text-indigo-700 uppercase tracking-wider">📅 Date Range Report</p>
-          <p className="text-[11px] text-slate-500">{scopeLabel}: dates chunein — kitna maal liya, kitna pay kiya, kitna udhar baaki</p>
+          <p className="text-[11px] text-slate-500">{scopeLabel}: pick dates — how much was purchased, how much was paid, how much credit is due</p>
         </div>
         <label className="text-xs font-bold text-slate-600">From
           <input type="date" value={dateFrom} max={dateTo || undefined} onChange={(e) => setDateFrom(e.target.value)} className="mt-1 block rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold outline-none focus:border-indigo-500" />
@@ -492,7 +492,7 @@ const SupplierLedger = () => {
           <input type="date" value={dateTo} min={dateFrom || undefined} onChange={(e) => setDateTo(e.target.value)} className="mt-1 block rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold outline-none focus:border-indigo-500" />
         </label>
         <div className="flex flex-wrap gap-1.5">
-          {[['today', 'Aaj'], ['month', 'Is Mahine'], ['lastMonth', 'Pichhla Mahina'], ['fy', 'Is Saal (FY)']].map(([key, label]) => (
+          {[['today', 'Today'], ['month', 'This Month'], ['lastMonth', 'Last Month'], ['fy', 'This Year (FY)']].map(([key, label]) => (
             <button key={key} type="button" onClick={() => setPreset(key)} className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-bold hover:bg-indigo-100">{label}</button>
           ))}
           {rangeActive && <button type="button" onClick={() => setPreset('clear')} className="px-2.5 py-1.5 rounded-lg bg-white text-red-600 border border-red-200 text-xs font-bold">✕ Clear</button>}
@@ -511,14 +511,14 @@ const SupplierLedger = () => {
             <span className="block text-[11px] text-green-600">{stats.paymentCount} payment entries</span>
           </div>
           <div className="bg-red-50 rounded-xl border border-red-200 p-3">
-            <span className="block text-[10px] font-extrabold uppercase text-red-600">Udhar pending (in bills ka)</span>
+            <span className="block text-[10px] font-extrabold uppercase text-red-600">Credit pending (on these bills)</span>
             <span className="text-lg font-extrabold text-red-600">{money(stats.pending)}</span>
-            <span className="block text-[11px] text-red-500">Is period ke bills me se {money(stats.paidOnPeriodBills)} pay ho chuka</span>
+            <span className="block text-[11px] text-red-500">{money(stats.paidOnPeriodBills)} already paid on this period's bills</span>
           </div>
           <div className="bg-slate-50 rounded-xl border border-slate-200 p-3">
-            <span className="block text-[10px] font-extrabold uppercase text-slate-500">Total due aaj tak</span>
+            <span className="block text-[10px] font-extrabold uppercase text-slate-500">Total due till today</span>
             <span className="text-lg font-extrabold text-slate-800">{money(stats.totalDueNow)}</span>
-            <span className="block text-[11px] text-slate-500">Saare bills ka baaki udhar</span>
+            <span className="block text-[11px] text-slate-500">Credit due on all bills</span>
           </div>
         </div>
       )}
@@ -538,7 +538,7 @@ const SupplierLedger = () => {
                 📖 Wholesaler / Party Ledger
               </h1>
               <p className="text-xs md:text-sm text-slate-500 mt-1">
-                Pehle supplier party select karein, uske baad andar unke saare bills & credit details dekhein.
+                Select a supplier party first, then see all its bills & credit details inside.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
@@ -563,16 +563,16 @@ const SupplierLedger = () => {
               <div>
                 <p className="text-xs font-extrabold text-slate-400 uppercase tracking-wider">Total Goods Purchased</p>
                 <p className="text-2xl font-extrabold text-slate-800 mt-1">{money(summary.totalPurchased)}</p>
-                <p className="text-[11px] text-slate-400 mt-1">Saare purchase bills ki total value</p>
+                <p className="text-[11px] text-slate-400 mt-1">Total value of all purchase bills</p>
               </div>
               <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl font-bold">📦</div>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-red-200 bg-red-50/30 shadow-xs flex items-center justify-between">
               <div>
-                <p className="text-xs font-extrabold text-red-600 uppercase tracking-wider">Total Credit Due (Udhar)</p>
+                <p className="text-xs font-extrabold text-red-600 uppercase tracking-wider">Total Credit Due</p>
                 <p className="text-2xl font-extrabold text-red-600 mt-1">{money(summary.totalCreditDue)}</p>
-                <p className="text-[11px] text-red-400 mt-1">Suppliers ko pay karne baaki hai</p>
+                <p className="text-[11px] text-red-400 mt-1">Still to be paid to suppliers</p>
               </div>
               <div className="w-12 h-12 rounded-xl bg-red-100 text-red-600 flex items-center justify-center text-xl font-bold">💳</div>
             </div>
@@ -581,7 +581,7 @@ const SupplierLedger = () => {
               <div>
                 <p className="text-xs font-extrabold text-green-700 uppercase tracking-wider">Total Paid Amount</p>
                 <p className="text-2xl font-extrabold text-green-700 mt-1">{money(summary.totalPaid)}</p>
-                <p className="text-[11px] text-green-600 mt-1">Suppliers ko already pay ho chuka hai</p>
+                <p className="text-[11px] text-green-600 mt-1">Already paid to suppliers</p>
               </div>
               <div className="w-12 h-12 rounded-xl bg-green-100 text-green-700 flex items-center justify-center text-xl font-bold">💵</div>
             </div>
@@ -596,7 +596,7 @@ const SupplierLedger = () => {
             </div>
           </div>
 
-          {dateRangeBar(overallRange, 'Saari parties')}
+          {dateRangeBar(overallRange, 'All parties')}
 
           {/* PARTY DIRECTORY SECTION */}
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
@@ -605,7 +605,7 @@ const SupplierLedger = () => {
                 <h2 className="text-lg font-extrabold text-slate-800 flex items-center gap-2">
                   📁 Select Supplier Party to View Ledger
                 </h2>
-                <p className="text-xs text-slate-500">Party par click karke uske saare bills aur credit transactions khol kar dekhein.</p>
+                <p className="text-xs text-slate-500">Click a party to open all its bills and credit transactions.</p>
               </div>
               <input
                 type="text"
@@ -619,7 +619,7 @@ const SupplierLedger = () => {
             {loading ? (
               <p className="text-center text-slate-400 py-10">Loading parties...</p>
             ) : filteredSuppliers.length === 0 ? (
-              <p className="text-center text-slate-400 py-10 italic">Koi supplier party match nahi hui.</p>
+              <p className="text-center text-slate-400 py-10 italic">No supplier party matched.</p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {filteredSuppliers.map((sup, idx) => (
@@ -714,7 +714,7 @@ const SupplierLedger = () => {
                   <p className="text-xs text-slate-500 mt-0.5">GSTIN: {activePartyObj.supplierGstin}</p>
                 )}
                 <p className={`text-xs mt-2 font-semibold ${hasFullPartyDetails ? 'text-green-700' : 'text-amber-700'}`}>
-                  {hasFullPartyDetails ? '✅ Party details saved' : `⚠️ Missing: ${missingPartyLabels.join(', ')} — next bill se auto-fill hoga, ya abhi khud bharein`}
+                  {hasFullPartyDetails ? '✅ Party details saved' : `⚠️ Missing: ${missingPartyLabels.join(', ')} — will auto-fill from the next bill, or fill it in now`}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -762,7 +762,7 @@ const SupplierLedger = () => {
             <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
               <div className="p-5 border-b border-slate-200">
                 <h2 className="text-base font-bold text-slate-800">💸 Payments to {selectedParty}{rangeActive ? ` · ${rangeLabel}` : ''}</h2>
-                <p className="text-xs text-slate-500">Har payment: kitna diya, kitne bills par laga, un bills ki total value. Row kholkar dekhein kis bill par kitna gaya. Galat amount ho to ✏️ Edit karein.</p>
+                <p className="text-xs text-slate-500">Each payment: amount paid, how many bills it covered, and those bills' total value. Open a row to see how much went to each bill. If the amount is wrong, use ✏️ Edit.</p>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm">
@@ -772,15 +772,15 @@ const SupplierLedger = () => {
                       <th className="px-4 py-3 text-right">Amount Paid</th>
                       <th className="px-4 py-3">Mode</th>
                       <th className="px-4 py-3 text-center">Bills</th>
-                      <th className="px-4 py-3 text-right">Un Bills ki Total Value</th>
-                      <th className="px-4 py-3 text-right">Un Bills ka Due Ab</th>
+                      <th className="px-4 py-3 text-right">Those Bills' Total Value</th>
+                      <th className="px-4 py-3 text-right">Those Bills' Due Now</th>
                       <th className="px-4 py-3">Remark</th>
                       <th className="px-4 py-3 text-center">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                     {partyPayments.length === 0 ? (
-                      <tr><td colSpan="8" className="text-center py-8 text-slate-400 italic">Koi payment nahi mila.</td></tr>
+                      <tr><td colSpan="8" className="text-center py-8 text-slate-400 italic">No payments found.</td></tr>
                     ) : partyPayments.map((group) => (
                       <React.Fragment key={group.key}>
                         <tr className="hover:bg-slate-50/80">
@@ -804,7 +804,7 @@ const SupplierLedger = () => {
                             <td colSpan="8" className="px-6 py-3">
                               <table className="w-full text-xs">
                                 <thead className="text-slate-500 uppercase text-[10px] font-extrabold">
-                                  <tr><th className="text-left py-1">Invoice</th><th className="text-left py-1">Bill Date</th><th className="text-right py-1">Bill Total</th><th className="text-right py-1">Is payment se</th><th className="text-right py-1">Ab Due</th></tr>
+                                  <tr><th className="text-left py-1">Invoice</th><th className="text-left py-1">Bill Date</th><th className="text-right py-1">Bill Total</th><th className="text-right py-1">From this payment</th><th className="text-right py-1">Due Now</th></tr>
                                 </thead>
                                 <tbody>
                                   {group.rows.map((row, idx) => (
@@ -846,7 +846,7 @@ const SupplierLedger = () => {
                 <h2 className="text-base font-bold text-slate-800 flex items-center gap-2">
                   📋 Bills & Transactions of {selectedParty}
                 </h2>
-                <p className="text-xs text-slate-500">Iss party ke saare invoices, payments aur outstanding dues.</p>
+                <p className="text-xs text-slate-500">All invoices, payments and outstanding dues of this party.</p>
               </div>
 
               <div className="flex flex-wrap gap-2 w-full md:w-auto">
@@ -864,7 +864,7 @@ const SupplierLedger = () => {
                   className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold outline-none focus:border-teal-500 bg-white"
                 >
                   <option value="ALL">All Payment Statuses</option>
-                  <option value="CREDIT">Credit (Udhar / Unpaid)</option>
+                  <option value="CREDIT">Credit (Unpaid)</option>
                   <option value="PARTIAL">Partial Payment</option>
                   <option value="PAID">Fully Paid</option>
                 </select>
@@ -908,7 +908,7 @@ const SupplierLedger = () => {
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                   {shownBills.length === 0 ? (
                     <tr>
-                      <td colSpan="9" className="text-center py-8 text-slate-400 italic">Iss party ke koi matching bills nahi mile{rangeActive ? ' (is date range me)' : ''}.</td>
+                      <td colSpan="9" className="text-center py-8 text-slate-400 italic">No matching bills found for this party{rangeActive ? ' (in this date range)' : ''}.</td>
                     </tr>
                   ) : (
                     shownBills.map((bill) => {
@@ -956,7 +956,7 @@ const SupplierLedger = () => {
                             )}
                             {status === 'Credit' && (
                               <span className="px-2.5 py-1 rounded-md text-xs font-extrabold bg-red-100 text-red-800 border border-red-200">
-                                💳 Credit (Udhar)
+                                💳 Credit
                               </span>
                             )}
                           </td>
@@ -1012,7 +1012,7 @@ const SupplierLedger = () => {
                 <div key={idx} className="flex justify-between"><span>Inv {row.bill.invoiceNumber} ({money(row.bill.grandTotal)})</span><span className="font-bold text-green-700">{money(row.amount)}</span></div>
               ))}
             </div>
-            <p className="text-[11px] text-slate-500">Naya amount pehle inhi bills par lagega; zyada ho to party ke baaki open bills (purane pehle) par jayega.</p>
+            <p className="text-[11px] text-slate-500">The new amount goes to these bills first; any extra goes to the party's other open bills (oldest first).</p>
             <form onSubmit={(e) => { e.preventDefault(); submitEditPayment(false); }} className="space-y-3">
               <label className="block text-xs font-bold text-slate-600">Sahi Amount (₹)
                 <input type="number" min="0.01" step="0.01" required autoFocus value={editPayForm.amount} onChange={(e) => setEditPayForm((prev) => ({ ...prev, amount: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 text-sm font-bold" />
@@ -1029,7 +1029,7 @@ const SupplierLedger = () => {
               </div>
               <input value={editPayForm.remark} onChange={(e) => setEditPayForm((prev) => ({ ...prev, remark: e.target.value }))} placeholder="Remark" className="w-full rounded-lg border border-slate-300 p-2.5 text-xs" />
               <div className="flex gap-2">
-                <button type="button" disabled={savingEditPay} onClick={() => submitEditPayment(true)} className="px-3 py-2.5 rounded-lg bg-red-50 text-red-700 border border-red-200 font-bold text-xs disabled:opacity-50">🗑 Payment hatao</button>
+                <button type="button" disabled={savingEditPay} onClick={() => submitEditPayment(true)} className="px-3 py-2.5 rounded-lg bg-red-50 text-red-700 border border-red-200 font-bold text-xs disabled:opacity-50">🗑 Remove payment</button>
                 <button type="button" onClick={() => setEditPayment(null)} className="flex-1 py-2.5 rounded-lg border border-slate-300 font-bold text-xs">Cancel</button>
                 <button type="submit" disabled={savingEditPay} className="flex-1 py-2.5 rounded-lg bg-amber-600 text-white font-bold text-xs disabled:opacity-50">{savingEditPay ? 'Saving...' : '✅ Save'}</button>
               </div>
@@ -1045,7 +1045,7 @@ const SupplierLedger = () => {
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-extrabold text-slate-800 text-lg">➕ Old Bill Manual Entry</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Purana purchase bill ledger me add karein (stock add nahi hoga).</p>
+                <p className="text-xs text-slate-500 mt-0.5">Add an old purchase bill to the ledger (stock will not be added).</p>
               </div>
               <button onClick={() => setShowManualForm(false)} className="text-slate-400 hover:text-slate-600 text-xl font-bold">✕</button>
             </div>
@@ -1128,16 +1128,16 @@ const SupplierLedger = () => {
                     step="0.01"
                     value={manualForm.amountPaid}
                     onChange={e => setManualForm(prev => ({ ...prev, amountPaid: e.target.value }))}
-                    placeholder="0 = full credit (koi payment nahi)"
+                    placeholder="0 = full credit (no payment)"
                     className="w-full rounded-lg border border-slate-300 p-2.5 text-sm font-semibold outline-none focus:border-teal-500"
                   />
                 </div>
               </div>
 
-              {/* PAYMENT PROOF DETAILS — sirf tab dikhe jab payment ho */}
+              {/* PAYMENT PROOF DETAILS — shown only when there is a payment */}
               {Number(manualForm.amountPaid) > 0 && (
                 <div className="rounded-xl border border-teal-200 bg-teal-50/40 p-4 space-y-3">
-                  <p className="text-[11px] font-extrabold text-teal-800 uppercase tracking-wider">💳 Payment Details (kab + kese + proof)</p>
+                  <p className="text-[11px] font-extrabold text-teal-800 uppercase tracking-wider">💳 Payment Details (when + how + proof)</p>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1">Payment Mode *</label>
@@ -1164,12 +1164,12 @@ const SupplierLedger = () => {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1">Payment Proof / Reference (UPI Txn ID, Cheque No., kaunse account se)</label>
+                    <label className="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1">Payment Proof / Reference (UPI Txn ID, Cheque No., which account)</label>
                     <input
                       type="text"
                       value={manualForm.paymentProof}
                       onChange={e => setManualForm(prev => ({ ...prev, paymentProof: e.target.value }))}
-                      placeholder="e.g. UPI Txn #4102xxxxx, Cheque #001234, Cash diya shop pe"
+                      placeholder="e.g. UPI Txn #4102xxxxx, Cheque #001234, Cash paid at shop"
                       className="w-full rounded-lg border border-slate-300 p-2.5 text-xs outline-none focus:border-teal-500"
                     />
                   </div>
@@ -1214,7 +1214,7 @@ const SupplierLedger = () => {
             <div className="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
               <div>
                 <h3 className="font-extrabold text-slate-800 text-lg">🏢 Full Party Details</h3>
-                <p className="text-xs text-slate-500">Bill se milne wali GSTIN ke saath phone, address aur bank details save karein.</p>
+                <p className="text-xs text-slate-500">Save phone, address and bank details along with the GSTIN from the bill.</p>
               </div>
               <button onClick={() => setPartyFormOpen(false)} className="text-slate-400 text-xl font-bold">✕</button>
             </div>
@@ -1254,7 +1254,7 @@ const SupplierLedger = () => {
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-extrabold text-slate-800 text-lg">🔗 Merge Party Ledger</h3>
-                <p className="text-xs text-slate-500">Galat naam ke saare bills, stock references aur details sahi party me chale jayenge.</p>
+                <p className="text-xs text-slate-500">All bills, stock references and details under the wrong name will move to the correct party.</p>
               </div>
               <button onClick={() => setMergeFormOpen(false)} className="text-slate-400 text-xl font-bold">✕</button>
             </div>
@@ -1264,7 +1264,7 @@ const SupplierLedger = () => {
             </div>
             <form onSubmit={handleMergeParty} className="space-y-3">
               <label className="block text-xs font-bold text-slate-600">
-                Correct party name (list se chunein ya sahi naam type karein)
+                Correct party name (pick from the list or type the correct name)
                 <input
                   required
                   list="merge-target-list"
@@ -1296,7 +1296,7 @@ const SupplierLedger = () => {
                 <h3 className="font-extrabold text-slate-800 text-lg">{bulkPaymentOpen === 'round' ? '💰 Pay Round Amount' : '💳 Pay Multiple Bills'}</h3>
                 <p className="text-xs text-slate-500">
                   {bulkPaymentOpen === 'round'
-                    ? `Total due ${money(activePartyObj.balanceDue)} · amount purane bill se pehle adjust hoga`
+                    ? `Total due ${money(activePartyObj.balanceDue)} · amount is applied to the oldest bills first`
                     : `${selectedBillIds.length} selected bills · due ${money(selectedDue)}`}
                 </p>
               </div>
@@ -1311,7 +1311,7 @@ const SupplierLedger = () => {
                 const left = due - Number(payAmount);
                 return (
                   <p className={`text-xs font-bold ${left < -0.009 ? 'text-red-600' : 'text-slate-600'}`}>
-                    {left < -0.009 ? `⚠️ Amount due se ${money(-left)} zyada hai` : `Payment ke baad baaki due: ${money(left)}`}
+                    {left < -0.009 ? `⚠️ Amount is ${money(-left)} more than the due` : `Due after payment: ${money(left)}`}
                   </p>
                 );
               })()}
@@ -1351,7 +1351,7 @@ const SupplierLedger = () => {
                 autoFocus
                 value={remarkText}
                 onChange={(e) => setRemarkText(e.target.value)}
-                placeholder="Remark / note likhein"
+                placeholder="Write a remark / note"
                 className="w-full rounded-lg border border-slate-300 p-2.5 text-sm outline-none focus:border-teal-500"
               />
               <div className="flex gap-3">
@@ -1416,7 +1416,7 @@ const SupplierLedger = () => {
                   </table>
                 </div>
               ) : (
-                <p className="text-xs text-slate-400 italic">Ye manual ledger entry hai — iske item details save nahi hain.</p>
+                <p className="text-xs text-slate-400 italic">This is a manual ledger entry — it has no saved item details.</p>
               )}
 
               {viewBill.paymentHistory?.length > 0 && (
@@ -1455,7 +1455,7 @@ const SupplierLedger = () => {
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-extrabold text-slate-800 text-lg">🗑 Delete Party from Ledger</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Ye action undo nahi ho sakta.</p>
+                <p className="text-xs text-slate-500 mt-0.5">This action cannot be undone.</p>
               </div>
               <button onClick={() => setDeleteParty(null)} className="text-slate-400 hover:text-slate-600 text-xl font-bold">✕</button>
             </div>
@@ -1463,14 +1463,14 @@ const SupplierLedger = () => {
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1">
               <p className="text-xs font-bold uppercase tracking-wide text-slate-400">Party Name</p>
               <p className="font-extrabold text-slate-800">{deleteParty.supplierName}</p>
-              <p className="text-xs text-slate-500 mt-2">{deleteParty.billCount} {deleteParty.billCount === 1 ? 'bill' : 'bills'} aur uske saare payment records delete ho jayenge.</p>
+              <p className="text-xs text-slate-500 mt-2">{deleteParty.billCount} {deleteParty.billCount === 1 ? 'bill' : 'bills'} and all their payment records will be deleted.</p>
             </div>
 
             {Number(deleteParty.balanceDue) > 0 && (
               <div className="bg-red-50 p-4 rounded-xl border border-red-200 space-y-1">
-                <p className="text-xs font-bold uppercase tracking-wide text-red-600">⚠️ Credit Due Hai</p>
+                <p className="text-xs font-bold uppercase tracking-wide text-red-600">⚠️ Credit Is Due</p>
                 <p className="font-extrabold text-red-700 text-lg">{money(deleteParty.balanceDue)}</p>
-                <p className="text-xs text-red-600">Iss party ka outstanding udhaar hai. Delete karne par ye due bhi hat jayega aur ledger me nahi dikhega.</p>
+                <p className="text-xs text-red-600">This party has outstanding credit. Deleting removes this due too, and it will no longer show in the ledger.</p>
               </div>
             )}
 

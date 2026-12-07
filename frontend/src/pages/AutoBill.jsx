@@ -43,7 +43,7 @@ const AddMedicineSearch = ({ onPick }) => {
 
   return (
     <div className="relative">
-      <input value={query} onChange={(e) => { setQuery(e.target.value); if (e.target.value.trim().length < 2) setResults([]); }} placeholder="➕ Dawai add karein (naam / batch)" className="w-full rounded-lg border border-slate-300 p-1.5 text-xs" />
+      <input value={query} onChange={(e) => { setQuery(e.target.value); if (e.target.value.trim().length < 2) setResults([]); }} placeholder="➕ Add medicine (name / batch)" className="w-full rounded-lg border border-slate-300 p-1.5 text-xs" />
       {results.length > 0 && (
         <div className="absolute z-20 mt-1 w-full max-h-56 overflow-auto bg-white border border-slate-200 rounded-lg shadow-lg">
           {results.map((med) => (
@@ -86,7 +86,7 @@ const AutoBill = () => {
 
   // Fill every date from..to with the same Cash/Online amounts (existing dates get updated).
   const addRange = () => {
-    if (!range.from || !range.to || range.to < range.from) return alert('From aur To date sahi bharein.');
+    if (!range.from || !range.to || range.to < range.from) return alert('Enter valid From and To dates.');
     const added = new Map(days.filter((d) => d.date).map((d) => [d.date, d]));
     for (let date = range.from; date <= range.to; date = addDays(date, 1)) added.set(date, { date, cashAmount: range.cashAmount, cashCount: range.cashCount, onlineAmount: range.onlineAmount, onlineCount: range.onlineCount });
     setDays([...added.values()].sort((a, b) => a.date.localeCompare(b.date)));
@@ -106,7 +106,7 @@ const AutoBill = () => {
       setPreview(res.data);
     } catch (err) {
       setPreview(null);
-      alert(err.response?.data?.message || 'Preview nahi ban saka.');
+      alert(err.response?.data?.message || 'Could not build the preview.');
     } finally {
       setLoading(false);
     }
@@ -138,7 +138,7 @@ const AutoBill = () => {
   };
   const addManualBill = () => {
     const date = new Date(`${manualBill.date}T${manualBill.time}:00+05:30`);
-    if (Number.isNaN(date.getTime()) || date > new Date()) return alert('Date/time sahi bharein (future nahi).');
+    if (Number.isNaN(date.getTime()) || date > new Date()) return alert('Enter a valid date/time (not in the future).');
     const bill = { date: date.toISOString(), day: manualBill.date, paymentMode: manualBill.paymentMode, customerName: 'Cash Sale', items: [], totalAmount: 0 };
     const bills = [...(preview?.bills || []), bill].sort((a, b) => new Date(a.date) - new Date(b.date));
     setPreview({ ...preview, bills });
@@ -148,8 +148,8 @@ const AutoBill = () => {
   const handleCommit = async () => {
     if (!preview?.bills?.length) return;
     const emptyIdx = preview.bills.findIndex((bill) => bill.items.length === 0);
-    if (emptyIdx >= 0) return alert(`Bill #${emptyIdx + 1} khali hai — dawai add karein ya bill hatayein.`);
-    if (!window.confirm(`${preview.bills.length} bills (${money(sumBills(preview.bills))}) save karein? Stock bhi kam ho jayega.`)) return;
+    if (emptyIdx >= 0) return alert(`Bill #${emptyIdx + 1} is empty — add a medicine or remove the bill.`);
+    if (!window.confirm(`Save ${preview.bills.length} bills (${money(sumBills(preview.bills))})? Stock will be reduced too.`)) return;
     setSaving(true);
     try {
       const res = await api.post('/sales/auto-bill/commit', {
@@ -159,7 +159,7 @@ const AutoBill = () => {
       setPreview(null);
       setExpanded(null);
     } catch (err) {
-      alert(err.response?.data?.message || 'Bills save nahi ho sake.');
+      alert(err.response?.data?.message || 'Could not save the bills.');
     } finally {
       setSaving(false);
     }
@@ -194,41 +194,41 @@ const AutoBill = () => {
     <div className="max-w-5xl mx-auto space-y-5">
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
         <h1 className="text-xl font-extrabold text-slate-900">🎲 Auto Bill Cutting</h1>
-        <p className="text-xs text-slate-500 mt-1">Har date ke aage likhein kitne ₹ ke Cash bills aur kitne ₹ ke Online bills chahiye, aur chahein to kitne bills me (jaise 12 ko Cash ₹5000 ke 10 bills + Online ₹3000 ke 4 bills). Bills khali chhodne par Min–Max range ke hisaab se apne aap ginti banegi. Pehle preview dekhein, phir save karein.</p>
+        <p className="text-xs text-slate-500 mt-1">Next to each date, enter the ₹ amount of Cash bills and Online bills you need, and optionally how many bills (e.g. on the 12th: Cash ₹5000 in 10 bills + Online ₹3000 in 4 bills). If the bill count is left empty, it is worked out from the Min–Max range. Check the preview first, then save.</p>
 
         <form onSubmit={handlePreview} className="mt-4 space-y-4">
           <div className="rounded-xl border border-slate-200 p-3 space-y-2">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-extrabold uppercase text-slate-600">📅 Dates & Bills</h2>
-              <span className="text-xs font-bold text-slate-500">{days.length} din · Cash {money(totalCash)} · Online {money(totalOnline)}</span>
+              <span className="text-xs font-bold text-slate-500">{days.length} days · Cash {money(totalCash)} · Online {money(totalOnline)}</span>
             </div>
             {days.map((day, idx) => (
               <div key={idx} className="flex flex-wrap items-center gap-2">
                 <input type="date" required max={getLocalDateString()} value={day.date} onChange={(e) => updateDay(idx, 'date', e.target.value)} className="flex-1 min-w-[140px] rounded-lg border border-slate-300 p-2 text-sm" />
                 <span className="text-xs font-bold text-slate-500">💵 Cash ₹</span>
                 <input type="number" min="0" step="1" value={day.cashAmount} onChange={(e) => updateDay(idx, 'cashAmount', e.target.value)} className="w-24 rounded-lg border border-slate-300 p-2 text-sm" aria-label="Cash amount" />
-                <input type="number" min="0" step="1" placeholder="auto" value={day.cashCount} onChange={(e) => updateDay(idx, 'cashCount', e.target.value)} className="w-16 rounded-lg border border-slate-300 p-2 text-sm" aria-label="Cash bills" title="Kitne Cash bills (khali = auto)" />
+                <input type="number" min="0" step="1" placeholder="auto" value={day.cashCount} onChange={(e) => updateDay(idx, 'cashCount', e.target.value)} className="w-16 rounded-lg border border-slate-300 p-2 text-sm" aria-label="Cash bills" title="Number of Cash bills (empty = auto)" />
                 <span className="text-xs text-slate-400">bills</span>
                 <span className="text-xs font-bold text-slate-500">📱 Online ₹</span>
                 <input type="number" min="0" step="1" value={day.onlineAmount} onChange={(e) => updateDay(idx, 'onlineAmount', e.target.value)} className="w-24 rounded-lg border border-slate-300 p-2 text-sm" aria-label="Online amount" />
-                <input type="number" min="0" step="1" placeholder="auto" value={day.onlineCount} onChange={(e) => updateDay(idx, 'onlineCount', e.target.value)} className="w-16 rounded-lg border border-slate-300 p-2 text-sm" aria-label="Online bills" title="Kitne Online bills (khali = auto)" />
+                <input type="number" min="0" step="1" placeholder="auto" value={day.onlineCount} onChange={(e) => updateDay(idx, 'onlineCount', e.target.value)} className="w-16 rounded-lg border border-slate-300 p-2 text-sm" aria-label="Online bills" title="Number of Online bills (empty = auto)" />
                 <span className="text-xs text-slate-400">bills</span>
                 <button type="button" onClick={() => removeDay(idx)} disabled={days.length === 1} className="px-2 py-1 text-red-500 font-bold disabled:opacity-30" title="Remove">✕</button>
               </div>
             ))}
             <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
               <button type="button" onClick={addDay} className="px-3 py-1.5 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 text-xs font-bold">➕ Add Date</button>
-              <span className="text-xs text-slate-400">ya range:</span>
+              <span className="text-xs text-slate-400">or range:</span>
               <input type="date" max={getLocalDateString()} value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} className="rounded-lg border border-slate-300 p-1.5 text-xs" aria-label="From date" />
-              <span className="text-xs text-slate-400">se</span>
+              <span className="text-xs text-slate-400">to</span>
               <input type="date" max={getLocalDateString()} value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} className="rounded-lg border border-slate-300 p-1.5 text-xs" aria-label="To date" />
-              <span className="text-xs text-slate-400">tak, roz Cash ₹</span>
+              <span className="text-xs text-slate-400">daily Cash ₹</span>
               <input type="number" min="0" value={range.cashAmount} onChange={(e) => setRange({ ...range, cashAmount: e.target.value })} className="w-20 rounded-lg border border-slate-300 p-1.5 text-xs" aria-label="Cash per day" />
-              <input type="number" min="0" placeholder="auto" value={range.cashCount} onChange={(e) => setRange({ ...range, cashCount: e.target.value })} className="w-14 rounded-lg border border-slate-300 p-1.5 text-xs" aria-label="Cash bills per day" title="Cash bills (khali = auto)" />
+              <input type="number" min="0" placeholder="auto" value={range.cashCount} onChange={(e) => setRange({ ...range, cashCount: e.target.value })} className="w-14 rounded-lg border border-slate-300 p-1.5 text-xs" aria-label="Cash bills per day" title="Cash bills (empty = auto)" />
               <span className="text-xs text-slate-400">bills,</span>
               <span className="text-xs text-slate-400">Online ₹</span>
               <input type="number" min="0" value={range.onlineAmount} onChange={(e) => setRange({ ...range, onlineAmount: e.target.value })} className="w-20 rounded-lg border border-slate-300 p-1.5 text-xs" aria-label="Online per day" />
-              <input type="number" min="0" placeholder="auto" value={range.onlineCount} onChange={(e) => setRange({ ...range, onlineCount: e.target.value })} className="w-14 rounded-lg border border-slate-300 p-1.5 text-xs" aria-label="Online bills per day" title="Online bills (khali = auto)" />
+              <input type="number" min="0" placeholder="auto" value={range.onlineCount} onChange={(e) => setRange({ ...range, onlineCount: e.target.value })} className="w-14 rounded-lg border border-slate-300 p-1.5 text-xs" aria-label="Online bills per day" title="Online bills (empty = auto)" />
               <span className="text-xs text-slate-400">bills</span>
               <button type="button" onClick={addRange} className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold">Add Range</button>
             </div>
@@ -237,14 +237,14 @@ const AutoBill = () => {
           <div className="rounded-xl border border-slate-200 p-3 space-y-2">
             <label className="flex items-center gap-2 text-xs font-bold text-slate-600">
               <input type="checkbox" checked={randomNames} onChange={(e) => setRandomNames(e.target.checked)} />
-              👤 Bills par customer naam daalein (band = "Cash Sale")
+              👤 Put customer names on bills (off = "Cash Sale")
             </label>
             {randomNames && (
               <textarea
                 rows="2"
                 value={customerNamesText}
                 onChange={(e) => setCustomerNamesText(e.target.value)}
-                placeholder="Apne naam (har line me ek) — khali chhodein to common naam apne aap lagenge"
+                placeholder="Your own names (one per line) — leave empty to use common names automatically"
                 className="w-full rounded-lg border border-slate-300 p-2 text-xs"
               />
             )}
@@ -265,7 +265,7 @@ const AutoBill = () => {
           </label>
           <div className="flex items-end">
             <button type="submit" disabled={loading} className="w-full py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-bold text-sm disabled:opacity-50">
-              {loading ? 'Bana raha hai...' : (preview ? '🔄 Regenerate' : '👁 Preview Bills')}
+              {loading ? 'Generating...' : (preview ? '🔄 Regenerate' : '👁 Preview Bills')}
             </button>
           </div>
           </div>
@@ -278,10 +278,10 @@ const AutoBill = () => {
             <div className="font-extrabold">Preview: {previewBills.length} bills · Total {money(previewTotals.grand)} / {money(preview.requestedAmount)}</div>
             <div className="text-xs font-bold mt-0.5">💵 Cash {money(previewTotals.cash)} · 📱 Online {money(previewTotals.online)}</div>
             <div className="text-xs mt-1">
-              {preview.eligibleItems} items se bills bane. Staff ka saara stock use hota hai — sirf Expired, bina HSN aur Kachi items nahi kat-te. Schedule dawai wale bills Schedule Ledger me bhi aate hain.
-              {preview.skippedUnchecked > 0 && ` ${preview.skippedUnchecked} items ka schedule check nahi hua hai, isliye skip hue — Inventory me "Auto Detect Schedule" chalayein.`}
-              {preview.requestedAmount - previewTotals.grand > 50 && ' Stock kam hone se poora amount nahi ban paya.'}
-              {' '}Amount sahi na ho to bill par click karke dawai/qty khud badlein, ya neeche se naya bill jodein.
+              {preview.eligibleItems} items used for the bills. All staff stock is used — only expired items, items without HSN and Kachi items are left out. Bills with scheduled medicines also go into the Schedule Ledger.
+              {preview.skippedUnchecked > 0 && ` ${preview.skippedUnchecked} items were skipped because their schedule has not been checked — run "Auto Detect Schedule" in Inventory.`}
+              {preview.requestedAmount - previewTotals.grand > 50 && ' Not enough stock to reach the full amount.'}
+              {' '}If the amount is off, click a bill to change medicines/qty yourself, or add a new bill below.
             </div>
             {dayChips.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-2">
@@ -307,7 +307,7 @@ const AutoBill = () => {
 
       {preview && (
         <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-extrabold text-slate-700">✍️ Manual bill jodein:</span>
+          <span className="font-extrabold text-slate-700">✍️ Add a manual bill:</span>
           <input type="date" max={getLocalDateString()} value={manualBill.date} onChange={(e) => setManualBill({ ...manualBill, date: e.target.value })} className="rounded-lg border border-slate-300 p-1.5" aria-label="Manual bill date" />
           <input type="time" value={manualBill.time} onChange={(e) => setManualBill({ ...manualBill, time: e.target.value })} className="rounded-lg border border-slate-300 p-1.5" aria-label="Manual bill time" />
           <select value={manualBill.paymentMode} onChange={(e) => setManualBill({ ...manualBill, paymentMode: e.target.value })} className="rounded-lg border border-slate-300 p-1.5 bg-white" aria-label="Manual bill mode">
@@ -374,7 +374,7 @@ const AutoBill = () => {
                                   <option>Cash</option><option>Online</option>
                                 </select>
                               </label>
-                              <button type="button" onClick={() => removeBill(idx)} className="ml-auto px-2 py-1 rounded bg-red-50 text-red-600 border border-red-200 font-bold">🗑 Bill hatayein</button>
+                              <button type="button" onClick={() => removeBill(idx)} className="ml-auto px-2 py-1 rounded bg-red-50 text-red-600 border border-red-200 font-bold">🗑 Remove bill</button>
                             </div>
                             {bill.items.map((item) => (
                               <div key={item.medicineId} className="flex items-center justify-between gap-2 text-xs text-slate-600">

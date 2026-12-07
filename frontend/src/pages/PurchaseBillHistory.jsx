@@ -57,7 +57,7 @@ const PurchaseBillHistory = () => {
       setDuplicateBillCount(res.data.duplicateBillCount || 0);
     } catch (err) {
       console.error(err);
-      alert('Purchase bill history load nahi ho saki.');
+      alert('Could not load purchase bill history.');
     } finally {
       setLoading(false);
     }
@@ -172,7 +172,7 @@ const PurchaseBillHistory = () => {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editBill) return;
-    if (!validateEditAndFocus()) return alert('Kuch required fields khali hain — red box bharein.');
+    if (!validateEditAndFocus()) return alert('Some required fields are empty — fill in the red boxes.');
     setSavingEdit(true);
     try {
       const data = new FormData();
@@ -180,26 +180,26 @@ const PurchaseBillHistory = () => {
       data.append('items', JSON.stringify(editItems));
       editFiles.forEach(file => data.append('billImages', file));
       await api.put(`/medicines/purchase-bills/${editBill._id}`, data, { headers: { 'Content-Type': 'multipart/form-data' } });
-      alert('✅ Purchase bill update ho gayi aur inventory stock adjust ho gaya.');
+      alert('✅ Purchase bill updated and inventory stock adjusted.');
       setEditBill(null);
       fetchBills();
     } catch (err) {
-      alert(err.response?.data?.message || 'Bill update nahi ho saki.');
+      alert(err.response?.data?.message || 'Could not update the bill.');
     } finally {
       setSavingEdit(false);
     }
   };
 
   const handleDeleteBill = async (bill) => {
-    if (!window.confirm(`Kya aap "${bill.supplierName}" (Invoice: ${bill.invoiceNumber}) ki bill delete karna chahte hain? Iska stock bhi wapas ghat jayega. Ye action undo nahi ho sakta.`)) return;
+    if (!window.confirm(`Delete the bill of "${bill.supplierName}" (Invoice: ${bill.invoiceNumber})? Its stock will be reduced too. This action cannot be undone.`)) return;
     setDeletingId(bill._id);
     try {
       await api.delete(`/medicines/purchase-bills/${bill._id}`);
-      alert('🗑️ Purchase bill delete ho gayi.');
+      alert('🗑️ Purchase bill deleted.');
       if (expandedId === bill._id) setExpandedId(null);
       fetchBills();
     } catch (err) {
-      alert(err.response?.data?.message || 'Bill delete nahi ho saki.');
+      alert(err.response?.data?.message || 'Could not delete the bill.');
     } finally {
       setDeletingId(null);
     }
@@ -212,14 +212,14 @@ const PurchaseBillHistory = () => {
     const DAY = 24 * 60 * 60 * 1000;
     const invoiceDate = new Date(bill.invoiceDate);
     const due = Number(bill.balanceDue ?? Math.max(0, (bill.grandTotal || 0) - (bill.amountPaid || 0)));
-    if (due > 0.5) return { text: `${Math.max(0, Math.floor((Date.now() - invoiceDate) / DAY))} din se baaki`, cls: 'text-red-600' };
+    if (due > 0.5) return { text: `Due for ${Math.max(0, Math.floor((Date.now() - invoiceDate) / DAY))} days`, cls: 'text-red-600' };
     const history = [...(bill.paymentHistory || [])].filter((p) => p?.date).sort((x, y) => new Date(x.date) - new Date(y.date));
     let paid = 0;
     for (const p of history) {
       paid += Number(p.amount) || 0;
       if (paid >= Number(bill.grandTotal || 0) - 0.5) {
         const days = Math.max(0, Math.round((new Date(p.date) - invoiceDate) / DAY));
-        return { text: days === 0 ? 'Usi din paid' : `${days} din me paid`, cls: 'text-green-700' };
+        return { text: days === 0 ? 'Paid same day' : `Paid in ${days} days`, cls: 'text-green-700' };
       }
     }
     return null;
@@ -244,7 +244,7 @@ const PurchaseBillHistory = () => {
         <div>
           <h1 className="text-2xl font-extrabold text-slate-800 flex items-center gap-2">🧾 Purchase Bill History</h1>
           <p className="text-xs md:text-sm text-slate-500 mt-1">
-            Saare purchase bills ki history — search karein, status filter karein, items aur bill photo dekhein.
+            History of all purchase bills — search, filter by status, and view items and bill photos.
           </p>
         </div>
         <button onClick={fetchBills} className="px-4 py-2 bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-lg text-sm font-bold border border-teal-200 transition-colors">
@@ -257,22 +257,22 @@ const PurchaseBillHistory = () => {
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
           <p className="text-xs font-extrabold text-slate-400 uppercase tracking-wider">Total Bills</p>
           <p className="text-2xl font-extrabold text-slate-800 mt-1">{summary.totalBills || 0}</p>
-          <p className="text-[11px] text-slate-400 mt-1">Iss filter me kitni bills hain</p>
+          <p className="text-[11px] text-slate-400 mt-1">Bills in this filter</p>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-blue-200 bg-blue-50/30 shadow-xs">
           <p className="text-xs font-extrabold text-blue-600 uppercase tracking-wider">Total Purchased</p>
           <p className="text-2xl font-extrabold text-blue-700 mt-1">{money(summary.totalPurchased)}</p>
-          <p className="text-[11px] text-blue-400 mt-1">Bills ki total value</p>
+          <p className="text-[11px] text-blue-400 mt-1">Total value of bills</p>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-green-200 bg-green-50/30 shadow-xs">
           <p className="text-xs font-extrabold text-green-700 uppercase tracking-wider">Total Paid</p>
           <p className="text-2xl font-extrabold text-green-700 mt-1">{money(summary.totalPaid)}</p>
-          <p className="text-[11px] text-green-600 mt-1">Suppliers ko pay ho chuka</p>
+          <p className="text-[11px] text-green-600 mt-1">Paid to suppliers</p>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-red-200 bg-red-50/30 shadow-xs">
           <p className="text-xs font-extrabold text-red-600 uppercase tracking-wider">Credit Due</p>
           <p className="text-2xl font-extrabold text-red-600 mt-1">{money(summary.totalDue)}</p>
-          <p className="text-[11px] text-red-400 mt-1">Pay karne baaki hai</p>
+          <p className="text-[11px] text-red-400 mt-1">Still to be paid</p>
         </div>
       </div>
 
@@ -282,7 +282,7 @@ const PurchaseBillHistory = () => {
           <label className="block text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">Search</label>
           <input
             type="text"
-            placeholder="Supplier name ya invoice no..."
+            placeholder="Supplier name, invoice no. or upload note..."
             value={search}
             onChange={e => setSearch(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') applyFilters(); }}
@@ -293,7 +293,7 @@ const PurchaseBillHistory = () => {
           <label className="block text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">Status</label>
           <select value={status} onChange={e => setStatus(e.target.value)} className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold outline-none focus:border-teal-500 bg-white">
             <option value="ALL">All Statuses</option>
-            <option value="Credit">Credit (Udhar)</option>
+            <option value="Credit">Credit</option>
             <option value="Partial">Partial</option>
             <option value="Paid">Paid</option>
           </select>
@@ -312,14 +312,14 @@ const PurchaseBillHistory = () => {
         <button
           type="button"
           onClick={toggleDuplicates}
-          title="Same party + same invoice no. wale bills ek saath upar dikhayein"
+          title="Show bills with the same party + same invoice no. together"
           className={`px-5 py-2.5 rounded-xl text-sm font-bold shadow-xs transition-colors border ${duplicatesOnly ? 'bg-red-600 hover:bg-red-700 text-white border-red-600' : duplicateBillCount > 0 ? 'bg-red-50 hover:bg-red-100 text-red-700 border-red-300' : 'bg-white hover:bg-slate-50 text-slate-600 border-slate-300'}`}
         >
-          {duplicatesOnly ? '✖ Duplicate filter hatayein' : `⚠️ Same Bill No. (${duplicateBillCount})`}
+          {duplicatesOnly ? '✖ Remove duplicate filter' : `⚠️ Same Bill No. (${duplicateBillCount})`}
         </button>
         {duplicatesOnly && (
           <p className="w-full text-xs font-semibold text-red-700">
-            Sirf duplicate bills dikh rahe hain (saari dates se) — ek hi bill ki copies ek saath hain. Extra copy Delete karein, uska stock bhi wapas hat jayega.
+            Showing only duplicate bills (from all dates) — copies of the same bill are grouped together. Delete the extra copy; its stock will be removed too.
           </p>
         )}
       </div>
@@ -348,7 +348,7 @@ const PurchaseBillHistory = () => {
               {loading ? (
                 <tr><td colSpan="12" className="text-center py-10 text-slate-400 italic">Loading bills...</td></tr>
               ) : bills.length === 0 ? (
-                <tr><td colSpan="12" className="text-center py-10 text-slate-400 italic">Koi bill nahi mili. Filter change karke try karein.</td></tr>
+                <tr><td colSpan="12" className="text-center py-10 text-slate-400 italic">No bills found. Try changing the filter.</td></tr>
               ) : bills.map((bill) => {
                 const due = Number(bill.balanceDue ?? Math.max(0, (bill.grandTotal || 0) - (bill.amountPaid || 0)));
                 const expanded = expandedId === bill._id;
@@ -507,7 +507,7 @@ const PurchaseBillHistory = () => {
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-extrabold text-slate-800 text-lg">✏️ Edit Purchase Bill</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Bill details aur medicines edit karein — inventory stock automatically adjust hoga.</p>
+                <p className="text-xs text-slate-500 mt-0.5">Edit bill details and medicines — inventory stock adjusts automatically.</p>
               </div>
               <button onClick={() => setEditBill(null)} className="text-slate-400 hover:text-slate-600 text-xl font-bold">✕</button>
             </div>
@@ -558,10 +558,10 @@ const PurchaseBillHistory = () => {
                   />
                   <p className="text-[11px] text-slate-400 mt-1">
                     {editFiles.length > 0
-                      ? `${editFiles.length} nayi file(s) select hui — save karne par purani photo/PDF replace ho jayegi.`
+                      ? `${editFiles.length} new file(s) selected — saving will replace the old photo/PDF.`
                       : ((editBill?.billImages?.length || (editBill?.billImage ? 1 : 0)) > 0
-                        ? `Abhi ${editBill.billImages?.length || 1} file(s) lagi hain. Nayi file chunein sirf tabhi jab replace karna ho.`
-                        : 'Koi photo/PDF nahi lagi hai. Yahan se image ya PDF upload kar sakte hain.')}
+                        ? `${editBill.billImages?.length || 1} file(s) attached now. Choose a new file only if you want to replace them.`
+                        : 'No photo/PDF attached. You can upload an image or PDF here.')}
                   </p>
                 </div>
               </div>
@@ -610,7 +610,7 @@ const PurchaseBillHistory = () => {
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-xl bg-slate-50 border border-slate-200 p-4">
                 <div className="text-xs font-semibold text-slate-600 space-y-1">
                   <div>Subtotal: <b>{money(editTotals.subtotal)}</b> · Item Discount: <b className="text-red-600">- {money(editTotals.discount)}</b> · Extra Discount: <b className="text-amber-600">- {money(editAdditionalDiscount)}</b> · GST: <b>{money(editTotals.gst)}</b> · Round: <b>{money(editRoundOff)}</b></div>
-                  <div className="text-sm font-extrabold text-slate-800">Grand Total: <span className="text-teal-700">{money(editGrandTotal)}</span> <span className="font-semibold text-slate-400">(purana total: {money(editBill.grandTotal)})</span></div>
+                  <div className="text-sm font-extrabold text-slate-800">Grand Total: <span className="text-teal-700">{money(editGrandTotal)}</span> <span className="font-semibold text-slate-400">(old total: {money(editBill.grandTotal)})</span></div>
                 </div>
                 <div className="flex gap-2">
                   <button type="button" onClick={() => setEditBill(null)} className="px-4 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 text-xs font-bold">Cancel</button>
@@ -641,7 +641,7 @@ const PurchaseBillHistory = () => {
                   {arr.length > 1 && <p className="text-xs font-bold text-slate-400 mb-1">Page {idx + 1} of {arr.length}</p>}
                   {url.endsWith('.pdf') ? (
                     <a href={url} target="_blank" rel="noreferrer" className="block text-center py-8 rounded-xl bg-slate-50 border border-slate-200 font-bold text-indigo-700 hover:bg-indigo-50">
-                      📄 PDF file hai — nayi tab me kholne ke liye click karein
+                      📄 PDF file — click to open in a new tab
                     </a>
                   ) : (
                     <img src={url} alt={`Purchase bill page ${idx + 1}`} className="w-full rounded-xl border border-slate-200" />

@@ -258,8 +258,8 @@ const ManualBill = () => {
 
   const handleGenerateBill = async () => {
     if (cart.length === 0) return alert("Add items first!");
-    if (!customer.name.trim()) return alert(partySale.enabled ? "Party / Firm name zaroori hai!" : "Customer Name is required!");
-    if (partySale.enabled && !partySale.drugLicenseNo.trim()) return alert("Party ka Drug License No. zaroori hai!");
+    if (!customer.name.trim()) return alert(partySale.enabled ? "Party / Firm name is required!" : "Customer Name is required!");
+    if (partySale.enabled && !partySale.drugLicenseNo.trim()) return alert("Party Drug License No. is required!");
     const buyerParty = partySale.enabled
         ? { isPartySale: true, gstin: partySale.gstin.trim().toUpperCase(), drugLicenseNo: partySale.drugLicenseNo.trim().toUpperCase(), address: partySale.address.trim(), state: partySale.state.trim(), contactPerson: partySale.contactPerson.trim() }
         : undefined;
@@ -358,7 +358,7 @@ const ManualBill = () => {
                         checked={partySale.enabled}
                         onChange={(e) => setPartySale({ ...EMPTY_PARTY_SALE, enabled: e.target.checked })}
                     />
-                    🏢 Party Sale (dusri pharmacy / firm ko)
+                    🏢 Party Sale (to another pharmacy / firm)
                 </label>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

@@ -48,15 +48,15 @@ const Dashboard = () => {
   };
 
   const handleAutoDetectSchedule = async () => {
-    if (!window.confirm('AI (Google Gemini) se sabhi untagged medicines (purani + nayi) ka full A-Z Drug Schedule check karayein? Bulk list ke liye ismein kuch samay lag sakta hai.')) return;
+    if (!window.confirm('Run a full A-Z Drug Schedule check with AI (Google Gemini) on all untagged medicines (old + new)? A large list may take some time.')) return;
     setAutoDetecting(true);
     try {
       const res = await api.post('/medicines/auto-detect-schedule');
       const { taggedCount = 0, byCategory = {} } = res.data || {};
       const breakdown = Object.entries(byCategory).filter(([, n]) => n > 0).map(([cat, n]) => `${cat}: ${n}`).join(', ');
       alert(taggedCount > 0
-        ? `✅ AI ne ${taggedCount} medicine(s) check kiye — ${breakdown}. Kripya "Sch." column mein list check karke zarurat ho to correct karein.`
-        : 'Sabhi medicines pehle se hi check/tagged hain.');
+        ? `✅ AI checked ${taggedCount} medicine(s) — ${breakdown}. Please review the "Sch." column and correct it if needed.`
+        : 'All medicines are already checked/tagged.');
       await fetchMeds();
     } catch (error) {
       console.error(error);

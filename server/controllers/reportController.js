@@ -96,7 +96,7 @@ exports.getProfitReport = async (req, res) => {
     return res.json({ groupBy, rows: list, totals: finish(totals) });
   } catch (err) {
     console.error('[Error] getProfitReport:', err.message);
-    return res.status(500).json({ message: 'Profit report load nahi ho saki' });
+    return res.status(500).json({ message: 'Could not load the profit report' });
   }
 };
 
@@ -165,7 +165,7 @@ exports.getStockReport = async (req, res) => {
     return res.json({ rows, totals, itemCount: rows.length });
   } catch (err) {
     console.error('[Error] getStockReport:', err.message);
-    return res.status(500).json({ message: 'Stock report load nahi ho saki' });
+    return res.status(500).json({ message: 'Could not load the stock report' });
   }
 };
 
@@ -229,6 +229,6 @@ exports.getPartyPaymentDays = async (req, res) => {
     return res.json({ rows });
   } catch (err) {
     console.error('[Error] getPartyPaymentDays:', err.message);
-    return res.status(500).json({ message: 'Party payment report load nahi ho saki' });
+    return res.status(500).json({ message: 'Could not load the party payment report' });
   }
 };

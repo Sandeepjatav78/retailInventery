@@ -39,11 +39,11 @@ const MobileUploads = () => {
   const fetchUploads = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get('/medicines/bill-uploads', { params: { status, ...(search ? { search } : {}) } });
+      const res = await api.get('/medicines/bill-uploads', { params: search ? { status: 'all', search } : { status } });
       setUploads(res.data?.uploads || []);
       setPendingCount(res.data?.pendingCount || 0);
     } catch (err) {
-      alert(err.response?.data?.message || 'Mobile uploads load nahi ho sake.');
+      alert(err.response?.data?.message || 'Could not load mobile uploads.');
     } finally {
       setLoading(false);
     }
@@ -64,7 +64,7 @@ const MobileUploads = () => {
   const setUploadStatus = async (upload, nextStatus) => {
     let remark;
     if (nextStatus === 'Rejected') {
-      remark = window.prompt('Reject karne ki wajah (optional):', upload.remark || '');
+      remark = window.prompt('Reason for rejecting (optional):', upload.remark || '');
       if (remark === null) return;
     }
     setBusyId(upload._id);
@@ -72,20 +72,20 @@ const MobileUploads = () => {
       await api.put(`/medicines/bill-uploads/${upload._id}`, { status: nextStatus, ...(remark !== undefined ? { remark } : {}) });
       fetchUploads();
     } catch (err) {
-      alert(err.response?.data?.message || 'Status update nahi ho saka.');
+      alert(err.response?.data?.message || 'Could not update the status.');
     } finally {
       setBusyId(null);
     }
   };
 
   const deleteUpload = async (upload) => {
-    if (!window.confirm('Ye upload aur iski photos delete karein?')) return;
+    if (!window.confirm('Delete this upload and its photos?')) return;
     setBusyId(upload._id);
     try {
       await api.delete(`/medicines/bill-uploads/${upload._id}`);
       fetchUploads();
     } catch (err) {
-      alert(err.response?.data?.message || 'Delete nahi ho saka.');
+      alert(err.response?.data?.message || 'Could not delete.');
     } finally {
       setBusyId(null);
     }
@@ -96,7 +96,7 @@ const MobileUploads = () => {
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-extrabold text-slate-900">📲 Mobile Uploads</h1>
-          <p className="text-xs text-slate-500 mt-1">Mobile app se bheji gayi bill photos. "Open & Enter" dabayein — AI form bhar dega, photo se milakar theek karein aur Save karein.</p>
+          <p className="text-xs text-slate-500 mt-1">Bill photos sent from the mobile app. Press "Open & Enter" — AI fills the form; check it against the photo, fix it and Save.</p>
         </div>
         <button onClick={fetchUploads} className="px-4 py-2 bg-teal-50 text-teal-700 hover:bg-teal-100 rounded-lg text-sm font-bold border border-teal-200">🔄 Refresh</button>
       </div>
@@ -113,7 +113,7 @@ const MobileUploads = () => {
           type="text"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
-          placeholder="🔍 Party, invoice no., note ya bhejne wala..."
+          placeholder="🔍 Party, invoice no., note/remark or sender... (searches all tabs)"
           className="flex-1 min-w-[220px] px-4 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:border-teal-500 bg-white"
         />
         {searchInput && <button onClick={() => setSearchInput('')} className="px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-500">✖ Clear</button>}
@@ -123,7 +123,7 @@ const MobileUploads = () => {
         <p className="text-center text-slate-400 py-10">Loading...</p>
       ) : uploads.length === 0 ? (
         <p className="text-center text-slate-400 py-10 italic bg-white rounded-2xl border border-slate-200">
-          {search ? `"${search}" se koi upload nahi mila. "All" tab me bhi check karein.` : status === 'Pending' ? 'Koi pending bill nahi hai. Mobile app se photo bhejein.' : 'Kuch nahi mila.'}
+          {search ? `No upload found for "${search}".` : status === 'Pending' ? 'No pending bills. Send a photo from the mobile app.' : 'Nothing found.'}
         </p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -148,17 +148,17 @@ const MobileUploads = () => {
                 )}
                 {upload.note && <p className="text-sm text-slate-700">📝 {upload.note}</p>}
                 {upload.remark && <p className="text-xs text-slate-500">Remark: {upload.remark}</p>}
-                {upload.status === 'Done' && upload.purchaseBillId && <p className="text-xs font-bold text-green-700">✅ Purchase bill save ho chuka hai</p>}
+                {upload.status === 'Done' && upload.purchaseBillId && <p className="text-xs font-bold text-green-700">✅ Purchase bill already saved</p>}
 
                 <div className="flex flex-wrap gap-2 pt-2 mt-auto">
                   {upload.status === 'Pending' ? (
                     <>
                       <button onClick={() => navigate(`/purchase-bill?upload=${upload._id}`)} className="flex-1 px-3 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold">✏️ Open & Enter Bill</button>
-                      <button disabled={busyId === upload._id} onClick={() => setUploadStatus(upload, 'Done')} title="Bill pehle se entered hai — bas Done mark karein" className="px-3 py-2 rounded-lg bg-green-50 text-green-700 border border-green-200 text-xs font-bold disabled:opacity-50">✅ Done</button>
+                      <button disabled={busyId === upload._id} onClick={() => setUploadStatus(upload, 'Done')} title="Bill is already entered — just mark it Done" className="px-3 py-2 rounded-lg bg-green-50 text-green-700 border border-green-200 text-xs font-bold disabled:opacity-50">✅ Done</button>
                       <button disabled={busyId === upload._id} onClick={() => setUploadStatus(upload, 'Rejected')} className="px-3 py-2 rounded-lg bg-red-50 text-red-700 border border-red-200 text-xs font-bold disabled:opacity-50">❌ Reject</button>
                     </>
                   ) : (
-                    <button disabled={busyId === upload._id} onClick={() => setUploadStatus(upload, 'Pending')} className="px-3 py-2 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold disabled:opacity-50">↩️ Wapas Pending</button>
+                    <button disabled={busyId === upload._id} onClick={() => setUploadStatus(upload, 'Pending')} className="px-3 py-2 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold disabled:opacity-50">↩️ Back to Pending</button>
                   )}
                   {!upload.purchaseBillId && (
                     <button disabled={busyId === upload._id} onClick={() => deleteUpload(upload)} title="Delete" className="px-3 py-2 rounded-lg bg-white text-slate-500 border border-slate-200 text-xs font-bold disabled:opacity-50">🗑</button>

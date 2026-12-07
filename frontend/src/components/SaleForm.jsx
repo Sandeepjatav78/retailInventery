@@ -399,7 +399,7 @@ const SaleForm = () => {
     if (isBillNeeded && !customer.name.trim()) return alert("Customer Name is required");
     if (isCredit && !customer.phone.trim()) return alert("Customer Phone is required for Credit");
     if (partySale.enabled && !customer.name.trim()) return alert("Party / Firm name is required");
-    if (partySale.enabled && !partySale.drugLicenseNo.trim()) return alert("Party ka Drug License No. zaroori hai");
+    if (partySale.enabled && !partySale.drugLicenseNo.trim()) return alert("Party Drug License No. is required");
 
     const finalCustomer = { name: customer.name.trim() || "Cash Sale", phone: isBillNeeded ? customer.phone : "", doctor: isBillNeeded ? customer.doctor : "" };
     const buyerParty = partySale.enabled
@@ -820,7 +820,7 @@ const SaleForm = () => {
         <div className="mb-6">
           <div className="flex justify-between items-center mb-2">
             <span className={labelClass}>{partySale.enabled ? "Party / Firm Details" : "Customer Details"}</span>
-            <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-indigo-700" title="Kisi dusri pharmacy / party ko sale">
+            <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-indigo-700" title="Sale to another pharmacy / party">
               <input
                 type="checkbox"
                 checked={partySale.enabled}

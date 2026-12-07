@@ -161,7 +161,7 @@ const Sidebar = ({ children }) => {
       >
         <div className="h-14 flex items-center justify-between px-4 border-b border-gray-100">
           <h2 onClick={onBrandTap} className="text-lg font-extrabold text-teal-800 tracking-tight flex items-center gap-2 select-none">🌿 Radhe Pharmacy</h2>
-          <button onClick={() => setOpen(false)} className="w-8 h-8 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700" title="Menu band karein">«</button>
+          <button onClick={() => setOpen(false)} className="w-8 h-8 rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700" title="Close menu">«</button>
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
@@ -204,7 +204,7 @@ const Sidebar = ({ children }) => {
           <button
             onClick={() => setOpen(!open)}
             className="w-10 h-10 rounded-lg border border-gray-200 text-gray-700 hover:bg-teal-50 hover:text-teal-700 text-xl leading-none"
-            title={open ? 'Menu chhupayein' : 'Menu kholein'}
+            title={open ? 'Hide menu' : 'Open menu'}
             aria-label="Toggle menu"
           >
             ☰

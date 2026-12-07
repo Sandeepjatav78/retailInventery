@@ -120,7 +120,7 @@ const PurchaseBillEntry = () => {
         setMobileUpload(res.data.upload);
         if (res.data.upload.status === 'Pending') scanMobileUpload();
       })
-      .catch((err) => alert(err.response?.data?.message || 'Mobile upload load nahi ho saka.'));
+      .catch((err) => alert(err.response?.data?.message || 'Could not load the mobile upload.'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uploadId]);
 
@@ -136,7 +136,7 @@ const PurchaseBillEntry = () => {
         if (res.data?.duplicate) {
           const dup = res.data.bill;
           const dateStr = dup?.invoiceDate ? new Date(dup.invoiceDate).toLocaleDateString('en-IN') : '';
-          setDuplicateWarning(`⚠️ "${supplierName}" ka invoice #${invoiceNumber} pehle se saved hai${dateStr ? ` (${dateStr})` : ''}${dup?.grandTotal ? `, amount ₹${Number(dup.grandTotal).toFixed(2)}` : ''}. Dubara save karne se duplicate ban sakta hai.`);
+          setDuplicateWarning(`⚠️ "${supplierName}" invoice #${invoiceNumber} is already saved${dateStr ? ` (${dateStr})` : ''}${dup?.grandTotal ? `, amount ₹${Number(dup.grandTotal).toFixed(2)}` : ''}. It cannot be saved again.`);
         } else {
           setDuplicateWarning(null);
         }
@@ -237,16 +237,16 @@ const PurchaseBillEntry = () => {
         const warnings = Array.isArray(extracted.warnings) ? extracted.warnings : [];
         if (warnings.length > 0) {
           const lines = warnings.map(w => `${w.index ? `Row ${w.index} ` : ''}${w.productName}: ${w.issues.join(', ')}`);
-          alert(`⚠️ AI Scanner: Bill auto-fill ho gaya, par ye cheezein check karein:\n\n${lines.join('\n')}`);
-        } else if (!res.data.cached) alert('✨ AI Scanner: Purchase bill parsed and auto-filled successfully! Photo se milakar check karein.');
+          alert(`⚠️ AI Scanner: Bill auto-filled, but please check these:\n\n${lines.join('\n')}`);
+        } else if (!res.data.cached) alert('✨ AI Scanner: Purchase bill parsed and auto-filled successfully! Check it against the photo.');
       }
     } catch (error) {
       console.error(error);
       const serverMessage = error.response?.data?.message || '';
       if (serverMessage.includes('high demand') || serverMessage.includes('UNAVAILABLE') || serverMessage.includes('503')) {
-        alert('AI Scanner: Google AI service abhi busy hai (high demand). Kuch seconds ruk kar dobara try karein.');
+        alert('AI Scanner: Google AI service is busy right now (high demand). Wait a few seconds and try again.');
       } else if (serverMessage.includes('parse bill text')) {
-        alert('AI Scanner: Bill ki photo clear nahi hai — dobara acchi photo/PDF try karein.');
+        alert('AI Scanner: The bill photo is not clear — try a better photo/PDF.');
       } else {
         alert('AI Scanner Error: ' + (serverMessage || error.message));
       }
@@ -329,7 +329,7 @@ const PurchaseBillEntry = () => {
   const submit = async (event) => {
     event.preventDefault();
     if (savingRef.current) return;
-    if (!validateAndFocus()) return alert('Kuch required fields khali hain — red box bharein.');
+    if (!validateAndFocus()) return alert('Some required fields are empty — fill in the red boxes.');
     savingRef.current = true;
     setSaving(true);
     try {
@@ -342,7 +342,7 @@ const PurchaseBillEntry = () => {
       // Always link the mobile upload, even if extra pages were attached here, so it turns Done.
       if (mobileUpload) data.append('uploadId', mobileUpload._id);
       await api.post('/medicines/purchase-bills', data, { headers: { 'Content-Type': 'multipart/form-data' } });
-      alert('Purchase bill save ho gaya aur medicines inventory mein add ho gayi.');
+      alert('Purchase bill saved and medicines added to inventory.');
       if (mobileUpload) {
         navigate('/mobile-uploads');
         return;
@@ -352,7 +352,7 @@ const PurchaseBillEntry = () => {
       setBill(initialBill());
       setItems([emptyItem()]);
     } catch (error) {
-      alert(error.response?.data?.message || 'Purchase bill save nahi ho saka.');
+      alert(error.response?.data?.message || 'Could not save the purchase bill.');
       // Bill was already saved earlier — the server closed the mobile upload, go back to the list.
       if (mobileUpload && error.response?.data?.uploadClosed) navigate('/mobile-uploads');
     } finally { savingRef.current = false; setSaving(false); }
@@ -366,7 +366,7 @@ const PurchaseBillEntry = () => {
   return <div className="min-h-screen bg-slate-50 p-4 md:p-6">
     <form onSubmit={submit} className="mx-auto max-w-[1500px] space-y-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div><h1 className="text-2xl font-extrabold text-slate-800">Purchase Bill Entry</h1><p className="text-sm text-slate-500">Supplier bill upload karein, photo scan karein aur medicines automatically add karein.</p></div>
+        <div><h1 className="text-2xl font-extrabold text-slate-800">Purchase Bill Entry</h1><p className="text-sm text-slate-500">Upload a supplier bill, scan the photo and add medicines automatically.</p></div>
         <div className="rounded-lg bg-teal-700 px-5 py-3 text-right text-white shadow-sm"><p className="text-xs font-semibold uppercase tracking-wider text-teal-100">Grand Total</p><p className="text-2xl font-extrabold">{money(grandTotal)}</p></div>
       </div>
 
@@ -374,23 +374,23 @@ const PurchaseBillEntry = () => {
         <div className="rounded-xl border-2 border-sky-300 bg-sky-50 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-extrabold text-sky-900">📲 Mobile se aaya bill ({mobileUpload.pages.length} photo)</h2>
+              <h2 className="font-extrabold text-sky-900">📲 Bill from mobile ({mobileUpload.pages.length} photo)</h2>
               <p className="text-xs text-sky-800">
                 {new Date(mobileUpload.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true })}
                 {mobileUpload.note ? ` · Note: ${mobileUpload.note}` : ''}
                 {mobileUpload.status !== 'Pending' ? ` · Status: ${mobileUpload.status}` : ''}
               </p>
-              <p className="text-xs text-sky-700 mt-0.5">AI ne form bhar diya hai — photo se milakar galti theek karein, phir Save karein. Save hote hi ye upload "Done" ho jayega.</p>
+              <p className="text-xs text-sky-700 mt-0.5">AI has filled the form — check it against the photo, fix any mistakes, then Save. The upload is marked "Done" once saved.</p>
             </div>
             <button type="button" disabled={scanning} onClick={() => scanMobileUpload(true)} className="px-3 py-2 rounded-lg bg-white border border-sky-300 text-sky-800 text-xs font-bold disabled:opacity-50">
-              {scanning ? 'Scanning...' : '🔄 AI se dobara scan'}
+              {scanning ? 'Scanning...' : '🔄 Re-scan with AI'}
             </button>
           </div>
           <div className="flex gap-3 overflow-x-auto pb-1">
             {mobileUpload.pages.map((page, idx) => (/\.pdf($|\?)/i.test(page.url) || page.mimeType === 'application/pdf' ? (
               <a key={idx} href={page.url} target="_blank" rel="noreferrer" className="shrink-0 w-40 h-56 rounded-lg border border-sky-200 bg-white flex items-center justify-center text-sm font-bold text-sky-700">📄 PDF {idx + 1}</a>
             ) : (
-              <a key={idx} href={page.url} target="_blank" rel="noreferrer" title="Bada dekhne ke liye click karein" className="shrink-0">
+              <a key={idx} href={page.url} target="_blank" rel="noreferrer" title="Click to view larger" className="shrink-0">
                 <img src={page.url} alt={`Page ${idx + 1}`} className="h-72 rounded-lg border border-sky-200 bg-white object-contain" />
               </a>
             )))}
@@ -406,7 +406,7 @@ const PurchaseBillEntry = () => {
               📸 AI Purchase Bill Auto-Scanner
             </h2>
             <p className="text-xs text-purple-100 mt-0.5">
-              Bill multiple pages ki ho to sab photos ek ek karke add karein — AI sabko combine karke supplier, invoice no. aur saare medicine items ek saath fill kar dega!
+              If the bill has multiple pages, add all photos one by one — AI combines them and fills the supplier, invoice no. and all medicine items together!
             </p>
           </div>
           <div className="flex gap-2">
@@ -481,7 +481,7 @@ const PurchaseBillEntry = () => {
           <div><label className={labelClass}>Payment Mode</label><select value={bill.paymentMode} onChange={e => setBill({ ...bill, paymentMode: e.target.value })} className={inputClass}><option>Credit</option><option>Cash</option><option>UPI</option><option>Bank Transfer</option></select></div>
           <div className="lg:col-span-2 flex items-end">
             <p className="text-xs text-slate-500">
-              Bill ki photos upar "AI Purchase Bill Auto-Scanner" mein add karein
+              Add bill photos in the "AI Purchase Bill Auto-Scanner" above
               {bill.billFiles.length > 0 ? ` — ${bill.billFiles.length} page${bill.billFiles.length > 1 ? 's' : ''} attached.` : '.'}
             </p>
           </div>
@@ -492,8 +492,8 @@ const PurchaseBillEntry = () => {
               <h3 className="text-xs font-extrabold text-slate-700 uppercase tracking-wider mb-1">🏢 Party Details</h3>
               <p className="text-[11px] text-slate-500 mb-3">
                 {missingPartyFields.length === 0
-                  ? '✅ Iss party ki saari details pehle se saved hain.'
-                  : 'Bill scan se jo mila wo bhar diya hai. Jo khali hai wo next bill se auto-fill ho jayega, ya abhi khud bhar dein.'}
+                  ? '✅ All details for this party are already saved.'
+                  : 'Filled in what the bill scan found. Empty fields will auto-fill from the next bill, or you can fill them in now.'}
               </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {PARTY_FIELDS.map(([billField, profileField, label]) => {
@@ -532,7 +532,7 @@ const PurchaseBillEntry = () => {
                   }}
                   className={inputClass}
                 >
-                  <option value="Credit">Credit (Udhar / Unpaid)</option>
+                  <option value="Credit">Credit (Unpaid)</option>
                   <option value="Paid">Paid (Fully Paid)</option>
                   <option value="Partial">Partial Payment</option>
                 </select>
@@ -575,7 +575,7 @@ const PurchaseBillEntry = () => {
       </section>
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-200 p-4 md:px-5"><div><h2 className="font-bold text-slate-800">Medicines</h2><p className="text-xs text-slate-500">Free quantity bhi inventory stock mein add hogi.</p></div><button type="button" onClick={() => setItems([...items, emptyItem()])} className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-bold text-white hover:bg-teal-700">+ Add Medicine</button></div>
+        <div className="flex items-center justify-between border-b border-slate-200 p-4 md:px-5"><div><h2 className="font-bold text-slate-800">Medicines</h2><p className="text-xs text-slate-500">Free quantity is also added to inventory stock.</p></div><button type="button" onClick={() => setItems([...items, emptyItem()])} className="rounded-lg bg-teal-600 px-4 py-2 text-sm font-bold text-white hover:bg-teal-700">+ Add Medicine</button></div>
         <div className="overflow-x-auto"><table className="min-w-[1450px] w-full text-sm"><thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr>{['Medicine Name *', 'Packing', 'Batch *', 'Mfr.', 'HSN', 'Expiry *', 'Qty *', 'Free', 'MRP *', 'Rate *', 'Net Rate', 'Sale Price', 'Disc %', 'GST %', 'Price', ''].map(title => <th key={title} className="whitespace-nowrap px-2 py-3 font-bold">{title}</th>)}</tr></thead><tbody>
           {items.map((item, index) => <tr key={index} className="border-t border-slate-100 align-top">
             <td className="p-2"><MedicineNameCell
@@ -611,7 +611,7 @@ const PurchaseBillEntry = () => {
 
       <section className="ml-auto max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><div className="space-y-2 text-sm text-slate-600"><div className="flex justify-between"><span>Subtotal</span><b>{money(totals.subtotal)}</b></div><div className="flex justify-between"><span>Item-level discount</span><b>- {money(totals.discount)}</b></div>
         <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2">
-          <div><span className="block font-semibold text-amber-800">Extra Bill Discount (₹)</span><span className="block text-xs text-amber-600">Bill ke niche wala lump-sum discount — GST se pehle minus hota hai. AI se auto-fill ho sakta hai, ya yahan khud dalein.</span></div>
+          <div><span className="block font-semibold text-amber-800">Extra Bill Discount (₹)</span><span className="block text-xs text-amber-600">The lump-sum discount at the bottom of the bill — subtracted before GST. AI can auto-fill it, or enter it here.</span></div>
           <input
             type="number"
             min="0"

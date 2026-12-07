@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 const STORAGE_KEY = 'shopping_list_v1';
-const AUTO_DELETE_MS = 24 * 60 * 60 * 1000; // 1 din baad bought items hat jaayenge
+const AUTO_DELETE_MS = 24 * 60 * 60 * 1000; // bought items are removed after 1 day
 
 const loadList = () => {
   try {
@@ -21,7 +21,7 @@ const saveList = (list) => {
   }
 };
 
-// Drops items that were ticked ("le aaya") more than 24h ago.
+// Drops items that were ticked ("bought") more than 24h ago.
 const pruneExpired = (list) => {
   const now = Date.now();
   return list.filter((item) => !(item.checked && item.checkedAt && now - item.checkedAt > AUTO_DELETE_MS));
@@ -83,7 +83,7 @@ const ShoppingListWidget = () => {
       {open && (
         <div className="mb-3 w-72 sm:w-80 max-h-[70vh] flex flex-col rounded-2xl border border-amber-200 bg-amber-50 shadow-2xl overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 bg-amber-100 border-b border-amber-200">
-            <h3 className="font-extrabold text-amber-900 text-sm flex items-center gap-1.5">🛒 Market Se Lana Hai</h3>
+            <h3 className="font-extrabold text-amber-900 text-sm flex items-center gap-1.5">🛒 To Buy From Market</h3>
             <button
               type="button"
               onClick={() => setOpen(false)}
@@ -98,7 +98,7 @@ const ShoppingListWidget = () => {
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') addItem(); }}
-              placeholder="Item likho... (jaise: Paracetamol strip)"
+              placeholder="Type an item... (e.g. Paracetamol strip)"
               className="flex-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-amber-300"
             />
             <button
@@ -110,7 +110,7 @@ const ShoppingListWidget = () => {
 
           <div className="overflow-y-auto flex-1 px-3 py-2 space-y-1.5">
             {items.length === 0 && (
-              <p className="text-xs text-amber-700/70 italic text-center py-4">List khali hai — upar type karke add karein.</p>
+              <p className="text-xs text-amber-700/70 italic text-center py-4">The list is empty — type above to add.</p>
             )}
 
             {pending.map((item) => (
@@ -123,7 +123,7 @@ const ShoppingListWidget = () => {
 
             {bought.length > 0 && (
               <>
-                <div className="pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700/70">✅ Le Aaya Hu (24h me hat jayega)</div>
+                <div className="pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-700/70">✅ Bought (removed after 24h)</div>
                 {bought.map((item) => (
                   <label key={item.id} className="flex items-center gap-2 rounded-lg bg-amber-100/60 border border-amber-200 px-2.5 py-2 text-sm cursor-pointer">
                     <input type="checkbox" checked={true} onChange={() => toggleItem(item.id)} className="w-4 h-4 accent-amber-600 shrink-0" />

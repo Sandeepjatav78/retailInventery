@@ -63,7 +63,7 @@ export default function App() {
 
   const handleLogin = async () => {
     if (!password.trim()) {
-      Alert.alert('Password Required', 'Admin/Staff password enter karein.');
+      Alert.alert('Password Required', 'Enter the Admin/Staff password.');
       return;
     }
     setLoginLoading(true);
@@ -120,7 +120,7 @@ export default function App() {
         ? await ImagePicker.requestCameraPermissionsAsync()
         : await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert('Permission Required', 'Camera / Photos permission chahiye.');
+        Alert.alert('Permission Required', 'Camera / Photos permission is needed.');
         return;
       }
       const result = useCamera
@@ -130,7 +130,7 @@ export default function App() {
         setPages((prev) => [...prev, ...result.assets.map((asset) => ({ uri: asset.uri }))].slice(0, 10));
       }
     } catch (err) {
-      Alert.alert('Error', 'Photo nahi mil saki: ' + err.message);
+      Alert.alert('Error', 'Could not get the photo: ' + err.message);
     }
   };
 
@@ -138,7 +138,7 @@ export default function App() {
 
   const sendBill = async () => {
     if (pages.length === 0) {
-      Alert.alert('Photo nahi hai', 'Pehle bill ki photo khinchein.');
+      Alert.alert('No photo', 'Take a photo of the bill first.');
       return;
     }
     setSending(true);
@@ -167,7 +167,7 @@ export default function App() {
       }
       setPages([]);
       setNote('');
-      Alert.alert('✅ Bhej diya!', 'Bill web par "Mobile Uploads" me aa gaya hai. Wahan check karke save karein.');
+      Alert.alert('✅ Sent!', 'The bill is now in "Mobile Uploads" on the web. Check it there and save.');
       loadRecent();
     } catch (err) {
       Alert.alert('Send Error', 'Network error: ' + err.message);
@@ -189,7 +189,7 @@ export default function App() {
       <SafeAreaView style={styles.container}>
         <KeyboardAvoidingView style={styles.center} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <Text style={styles.loginTitle}>🌿 Radhe Pharmacy</Text>
-          <Text style={styles.loginSubtitle}>Bill photo bhejne ke liye login karein</Text>
+          <Text style={styles.loginSubtitle}>Log in to send bill photos</Text>
           <TextInput
             style={styles.loginInput}
             placeholder="Admin / Staff Password"
@@ -230,11 +230,11 @@ export default function App() {
         {/* CAMERA */}
         <TouchableOpacity style={styles.cameraBtn} onPress={() => addPhoto(true)} disabled={sending}>
           <Text style={styles.cameraIcon}>📷</Text>
-          <Text style={styles.cameraText}>{pages.length ? 'Agla Page Khinchein' : 'Bill ki Photo Khinchein'}</Text>
-          <Text style={styles.cameraSub}>Bill lamba ho to har page ki alag photo lein</Text>
+          <Text style={styles.cameraText}>{pages.length ? 'Take Next Page' : 'Take Bill Photo'}</Text>
+          <Text style={styles.cameraSub}>For a long bill, take a separate photo of each page</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.galleryBtn} onPress={() => addPhoto(false)} disabled={sending}>
-          <Text style={styles.galleryText}>🖼️ Gallery se chunein</Text>
+          <Text style={styles.galleryText}>🖼️ Choose from Gallery</Text>
         </TouchableOpacity>
 
         {/* PAGES TO SEND */}
@@ -256,22 +256,22 @@ export default function App() {
               style={styles.noteInput}
               value={note}
               onChangeText={setNote}
-              placeholder="Note (optional) — e.g. Rosa Medical, cash diya"
+              placeholder="Note / invoice no. (optional) — e.g. Rosa Medical, INV-1234"
               placeholderTextColor="#94a3b8"
             />
             <TouchableOpacity style={[styles.sendBtn, sending && styles.disabled]} onPress={sendBill} disabled={sending}>
               {sending
                 ? <ActivityIndicator color="#ffffff" />
-                : <Text style={styles.primaryBtnText}>📤 Bhejein ({pages.length} photo)</Text>}
+                : <Text style={styles.primaryBtnText}>📤 Send ({pages.length} photo)</Text>}
             </TouchableOpacity>
           </View>
         )}
 
         {/* RECENTLY SENT */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Bheje gaye bills</Text>
+          <Text style={styles.cardTitle}>Sent bills</Text>
           {recent.length === 0 ? (
-            <Text style={styles.empty}>Abhi tak koi bill nahi bheja.</Text>
+            <Text style={styles.empty}>No bills sent yet.</Text>
           ) : recent.map((upload) => (
             <View key={upload._id} style={styles.recentRow}>
               {upload.pages?.[0]?.url && !/\.pdf($|\?)/i.test(upload.pages[0].url)

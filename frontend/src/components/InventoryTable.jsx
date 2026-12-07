@@ -273,7 +273,7 @@ const InventoryTable = ({ meds, onDelete, userRole, onAutoDetectSchedule, autoDe
                 return changed;
             }).filter((row) => Object.keys(row).length > 1);
             if (updates.length === 0) {
-                alert('Koi change nahi kiya gaya.');
+                alert('No changes were made.');
                 return;
             }
             const res = await api.put('/medicines/bulk-update', { updates });
@@ -423,10 +423,10 @@ const InventoryTable = ({ meds, onDelete, userRole, onAutoDetectSchedule, autoDe
                 </>
             ) : (
                 <>
-                    <span className="font-bold text-blue-800">✏️ {editIds.length} item edit ho rahe hain</span>
+                    <span className="font-bold text-blue-800">✏️ Editing {editIds.length} items</span>
                     {isMultiEdit && (
                         <div className="flex flex-wrap items-center gap-2 bg-white border border-blue-200 rounded-lg px-2 py-1">
-                            <span className="font-bold text-gray-600">Sab par lagayein:</span>
+                            <span className="font-bold text-gray-600">Apply to all:</span>
                             <select value={bulkValues.gst} onChange={(e) => setBulkValues({ ...bulkValues, gst: e.target.value })} className="border border-gray-300 rounded px-1 py-0.5">
                                 <option value="">GST%</option>
                                 {['0', '5', '12', '18', '28', '40'].map((g) => <option key={g} value={g}>{g}%</option>)}
@@ -499,7 +499,7 @@ const InventoryTable = ({ meds, onDelete, userRole, onAutoDetectSchedule, autoDe
                     </td>
                     <td className={tdClass}><input name="batchNumber" value={editFormData.batchNumber} onChange={onChange} className={`${inputEditClass} w-20`} /></td>
                     <td className={tdClass}>
-                        <input name="expiryDate" type="date" value={editFormData.expiryDate || ''} onChange={onChange} title="Expiry date badlein" className={`${inputEditClass} w-36 ${isExpiredDate(editFormData.expiryDate) ? 'border-red-400 bg-red-50 text-red-700' : ''}`} />
+                        <input name="expiryDate" type="date" value={editFormData.expiryDate || ''} onChange={onChange} title="Change expiry date" className={`${inputEditClass} w-36 ${isExpiredDate(editFormData.expiryDate) ? 'border-red-400 bg-red-50 text-red-700' : ''}`} />
                     </td>
                     <td className={tdClass}><input name="hsnCode" value={editFormData.hsnCode || ''} onChange={onChange} className={`${inputEditClass} w-20`} /></td>
                     <td className={tdClass}><input name="partyName" value={editFormData.partyName || ''} onChange={onChange} className={inputEditClass} /></td>
@@ -534,7 +534,7 @@ const InventoryTable = ({ meds, onDelete, userRole, onAutoDetectSchedule, autoDe
                     <td className={tdClass}>
                         {isMultiEdit ? (
                             <div className="flex justify-center">
-                                <button onClick={() => setEditRows((prev) => { const next = { ...prev }; delete next[m._id]; return next; })} className="bg-gray-100 text-gray-600 hover:bg-gray-200 p-1.5 rounded-md text-xs" title="Is item ko edit se hatayein">✕</button>
+                                <button onClick={() => setEditRows((prev) => { const next = { ...prev }; delete next[m._id]; return next; })} className="bg-gray-100 text-gray-600 hover:bg-gray-200 p-1.5 rounded-md text-xs" title="Remove this item from editing">✕</button>
                             </div>
                         ) : (
                             <div className="flex gap-2 justify-center">
@@ -563,7 +563,7 @@ const InventoryTable = ({ meds, onDelete, userRole, onAutoDetectSchedule, autoDe
                     <td className={`${tdClass} text-gray-500`}>{m.batchNumber}</td>
                     <td className={tdClass}>
                         {isExpiredDate(m.expiryDate) ? (
-                            <span className="text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded text-xs font-bold" title="Expired — galat date ho to ✏️ se badlein">⛔ {formatExpiry(m.expiryDate)}</span>
+                            <span className="text-red-700 bg-red-50 border border-red-200 px-2 py-0.5 rounded text-xs font-bold" title="Expired — if the date is wrong, change it with ✏️">⛔ {formatExpiry(m.expiryDate)}</span>
                         ) : (
                             <span className="text-gray-600 text-xs font-semibold">{formatExpiry(m.expiryDate)}</span>
                         )}
@@ -587,7 +587,7 @@ const InventoryTable = ({ meds, onDelete, userRole, onAutoDetectSchedule, autoDe
                     </td>
                     <td className={tdClass}>
                         <div className="flex gap-2 justify-center">
-                            <button onClick={() => handleEditClick(m)} disabled={editIds.length > 0} className="text-blue-500 hover:text-blue-700 hover:bg-blue-50 p-1 rounded transition-colors" title={isExpiredDate(m.expiryDate) ? 'Edit / Expiry date badlein (Password Required)' : 'Edit Item (Password Required)'}>✏️</button>
+                            <button onClick={() => handleEditClick(m)} disabled={editIds.length > 0} className="text-blue-500 hover:text-blue-700 hover:bg-blue-50 p-1 rounded transition-colors" title={isExpiredDate(m.expiryDate) ? 'Edit / change expiry date (Password Required)' : 'Edit Item (Password Required)'}>✏️</button>
                             {userRole !== 'staff' && (
                                 <button onClick={() => handleDeleteClick(m._id)} className="text-red-500 hover:text-red-700 hover:bg-red-50 p-1 rounded transition-colors" title="Delete Item">🗑️</button>
                             )}

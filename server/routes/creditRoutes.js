@@ -265,8 +265,8 @@ router.post('/quick', async (req, res) => {
     const { creditId, customerName, customerPhone, type, paymentMode, note, recordedBy } = req.body;
     const amount = toMoney(req.body.amount);
     const name = String(customerName || '').trim();
-    if (!['udhar', 'jama'].includes(type)) return res.status(400).json({ success: false, error: 'Udhar ya Jama chunein' });
-    if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ success: false, error: 'Sahi amount daalein' });
+    if (!['udhar', 'jama'].includes(type)) return res.status(400).json({ success: false, error: 'Choose Credit or Payment' });
+    if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ success: false, error: 'Enter a valid amount' });
 
     const phone = normalizePhone(customerPhone);
     let credit = null;
@@ -274,16 +274,16 @@ router.post('/quick', async (req, res) => {
     if (!credit && phone) credit = await Credit.findOne({ $or: [{ customerPhone: phone }, { customerPhone: String(customerPhone || '').trim() }] });
     if (!credit && name) {
       const sameName = await Credit.find({ customerName: { $regex: `^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } }).limit(2);
-      if (sameName.length > 1) return res.status(409).json({ success: false, error: `"${name}" naam ke ek se zyada khate hain — list me se sahi customer chunein ya phone daalein` });
+      if (sameName.length > 1) return res.status(409).json({ success: false, error: `More than one account is named "${name}" — pick the right customer from the list or enter a phone number` });
       credit = sameName[0] || null;
     }
     const by = recordedBy || req.user?.role || 'admin';
     const noteText = String(note || '').trim();
 
     if (type === 'jama') {
-      if (!credit) return res.status(404).json({ success: false, error: 'Is customer ka koi udhar khata nahi mila' });
+      if (!credit) return res.status(404).json({ success: false, error: 'No credit account found for this customer' });
       const remainingBefore = toMoney(credit.remainingAmount);
-      if (amount - remainingBefore > 0.009) return res.status(400).json({ success: false, error: `Jama amount baaki (₹${remainingBefore}) se zyada hai` });
+      if (amount - remainingBefore > 0.009) return res.status(400).json({ success: false, error: `Payment is more than the balance due (₹${remainingBefore})` });
       credit.payments.push({ paymentAmount: amount, paymentMode: ['Cash', 'Online', 'Check'].includes(paymentMode) ? paymentMode : 'Cash', paymentNote: noteText, recordedBy: by });
       credit.paidAmount = toMoney(toMoney(credit.paidAmount) + amount);
       credit.remainingAmount = Math.max(0, toMoney(toMoney(credit.totalAmount) - toMoney(credit.paidAmount)));
@@ -297,7 +297,7 @@ router.post('/quick', async (req, res) => {
       }
     } else {
       if (!credit) {
-        if (!name) return res.status(400).json({ success: false, error: 'Customer ka naam daalein' });
+        if (!name) return res.status(400).json({ success: false, error: 'Enter the customer name' });
         credit = new Credit({ customerName: name, customerPhone: phone || '', customerDoctor: '', totalAmount: 0, paidAmount: 0, remainingAmount: 0, bills: [], payments: [] });
       } else if (phone && !credit.customerPhone) {
         credit.customerPhone = phone;
@@ -305,7 +305,7 @@ router.post('/quick', async (req, res) => {
       credit.totalAmount = toMoney(toMoney(credit.totalAmount) + amount);
       credit.remainingAmount = toMoney(toMoney(credit.remainingAmount) + amount);
       credit.bills.push({ billId: null, invoiceNo: `OPENING-${Date.now()}`, billAmount: amount, billDate: new Date(), billStatus: 'Pending' });
-      if (noteText) credit.payments.push({ paymentAmount: 0, paymentMode: 'Cash', paymentNote: `Udhar note: ${noteText}`, recordedBy: by });
+      if (noteText) credit.payments.push({ paymentAmount: 0, paymentMode: 'Cash', paymentNote: `Credit note: ${noteText}`, recordedBy: by });
     }
 
     credit.status = credit.remainingAmount <= 0 ? 'Closed' : 'Active';

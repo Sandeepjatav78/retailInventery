@@ -37,7 +37,7 @@ const ScheduleLedger = () => {
       setTransactions(res.data?.transactions || []);
     } catch (err) {
       console.error('Error loading schedule ledger:', err);
-      alert('Schedule ledger load nahi ho saka.');
+      alert('Could not load the schedule ledger.');
     } finally {
       setLoading(false);
     }
@@ -87,7 +87,7 @@ const ScheduleLedger = () => {
       }
     } catch (err) {
       console.error('Failed to open bill:', err);
-      alert('Bill open nahi ho saka.');
+      alert('Could not open the bill.');
     }
   };
 
@@ -101,7 +101,7 @@ const ScheduleLedger = () => {
       <div className="mb-4">
         <h1 className="text-xl font-extrabold text-gray-800 flex items-center gap-2">💊 Schedule Drug Ledger</h1>
         <p className="text-xs text-gray-500 mt-1">
-          Yahan sirf wahi bills dikhte hain jinme koi scheduled (A-Z) dawai/product sale hua ho — statutory register ke liye.
+          Only bills that include a scheduled (A-Z) medicine/product appear here — for the statutory register.
         </p>
       </div>
 
@@ -160,7 +160,7 @@ const ScheduleLedger = () => {
               {loading ? (
                 <tr><td colSpan={6} className="px-3 py-8 text-center text-gray-400">Loading...</td></tr>
               ) : transactions.length === 0 ? (
-                <tr><td colSpan={6} className="px-3 py-8 text-center text-gray-400">Is filter mein koi schedule bill nahi mili.</td></tr>
+                <tr><td colSpan={6} className="px-3 py-8 text-center text-gray-400">No schedule bills found for this filter.</td></tr>
               ) : (
                 transactions.map((sale) => (
                   <tr key={sale._id} className="hover:bg-gray-50">

@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const Medicine = require('../models/Medicine');
-const Sale = require('../models/Sale'); // <--- IMPORT SALE MODEL ZARURI HAI
+const Sale = require('../models/Sale'); // <--- Sale model import is required
 const PendingDose = require('../models/PendingDose');
 const AuditLog = require('../models/AuditLog');
 const PurchaseReturn = require('../models/PurchaseReturn');
@@ -56,7 +56,7 @@ const acquireBillSaveLock = async (key) => {
   if (!ok) return null;
   return async () => { await BillSaveLock.deleteOne({ _id: key }).catch(() => {}); };
 };
-const BILL_SAVE_IN_PROGRESS = 'Ye bill abhi save ho raha hai (doosri baar Save daba ya doosre device se). Duplicate nahi banega — list refresh karke check karein.';
+const BILL_SAVE_IN_PROGRESS = 'This bill is being saved right now (Save pressed twice, or from another device). No duplicate will be created — refresh the list to check.';
 
 const levenshtein = (a, b) => {
   const m = a.length;
@@ -465,7 +465,7 @@ const updateMedicine = async (req, res) => {
         delete updateData.expiryDate;
       } else {
         const expiry = new Date(req.body.expiryDate);
-        if (Number.isNaN(expiry.getTime())) return res.status(400).json({ message: 'Expiry date galat hai' });
+        if (Number.isNaN(expiry.getTime())) return res.status(400).json({ message: 'Invalid expiry date' });
         updateData.expiryDate = expiry;
       }
     }
@@ -484,7 +484,7 @@ const updateMedicine = async (req, res) => {
       updateData,
       { new: true }
     );
-    if (!updatedMed) return res.status(404).json({ message: 'Medicine nahi mili' });
+    if (!updatedMed) return res.status(404).json({ message: 'Medicine not found' });
 
     const expiryChanged = before?.expiryDate && updatedMed.expiryDate
       && new Date(before.expiryDate).getTime() !== new Date(updatedMed.expiryDate).getTime();
@@ -516,18 +516,18 @@ const BULK_EDIT_STRING_FIELDS = ['productName', 'batchNumber', 'hsnCode', 'party
 const bulkUpdateMedicines = async (req, res) => {
   try {
     const rows = Array.isArray(req.body.updates) ? req.body.updates : [];
-    if (rows.length === 0) return res.status(400).json({ message: 'Update karne ke liye koi item nahi mila' });
-    if (rows.length > 500) return res.status(400).json({ message: 'Ek baar me maximum 500 items edit ho sakte hain' });
+    if (rows.length === 0) return res.status(400).json({ message: 'No items to update' });
+    if (rows.length > 500) return res.status(400).json({ message: 'At most 500 items can be edited at once' });
 
     const ops = [];
     for (const row of rows) {
       const id = String(row?._id || '').trim();
-      if (!id) return res.status(400).json({ message: 'Har item ka _id chahiye' });
+      if (!id) return res.status(400).json({ message: 'Every item needs an _id' });
       const update = {};
       BULK_EDIT_NUMBER_FIELDS.forEach((field) => {
         if (row[field] === undefined || row[field] === null || row[field] === '') return;
         const value = Number(row[field]);
-        if (!Number.isFinite(value) || value < 0) throw new Error(`${row.productName || id}: ${field} galat hai`);
+        if (!Number.isFinite(value) || value < 0) throw new Error(`${row.productName || id}: invalid ${field}`);
         update[field] = value;
       });
       BULK_EDIT_STRING_FIELDS.forEach((field) => {
@@ -535,13 +535,13 @@ const bulkUpdateMedicines = async (req, res) => {
       });
       if (row.expiryDate !== undefined && row.expiryDate !== null && row.expiryDate !== '') {
         const expiry = new Date(row.expiryDate);
-        if (Number.isNaN(expiry.getTime())) throw new Error(`${row.productName || id}: expiry date galat hai`);
+        if (Number.isNaN(expiry.getTime())) throw new Error(`${row.productName || id}: invalid expiry date`);
         update.expiryDate = expiry;
       }
-      if (update.productName === '' || update.batchNumber === '') throw new Error('Name aur Batch khali nahi ho sakte');
+      if (update.productName === '' || update.batchNumber === '') throw new Error('Name and Batch cannot be empty');
       if (update.scheduleCategory === '') delete update.scheduleCategory;
       if (update.scheduleCategory !== undefined) {
-        if (!SCHEDULE_CATEGORIES.includes(update.scheduleCategory)) throw new Error(`Schedule '${update.scheduleCategory}' galat hai`);
+        if (!SCHEDULE_CATEGORIES.includes(update.scheduleCategory)) throw new Error(`Invalid schedule '${update.scheduleCategory}'`);
         update.scheduleAiChecked = true; // same as single edit: a manual schedule is final
       }
       if (Object.keys(update).length) ops.push({ updateOne: { filter: { _id: id }, update: { $set: update } } });
@@ -558,10 +558,10 @@ const bulkUpdateMedicines = async (req, res) => {
       userRole: req.user?.role || 'admin'
     }).catch(err => console.error('Audit log error (BULK_UPDATE_MEDICINE):', err.message));
 
-    return res.json({ success: true, message: `${result.modifiedCount} items update ho gaye`, matched: result.matchedCount, modified: result.modifiedCount });
+    return res.json({ success: true, message: `${result.modifiedCount} items updated`, matched: result.matchedCount, modified: result.modifiedCount });
   } catch (err) {
     console.error('[Error] bulkUpdateMedicines:', err.message);
-    return res.status(400).json({ message: err.message || 'Bulk update nahi ho saka' });
+    return res.status(400).json({ message: err.message || 'Bulk update failed' });
   }
 };
 
@@ -735,18 +735,18 @@ const sellLooseMedicine = async (req, res) => {
         batch: med.batchNumber,
         expiry: med.expiryDate,
         quantity: needed, // Tablets
-        price: 0, // Individual price 0 rakhte hain kyunki total amount manually diya hai
+        price: 0, // Item price is 0 because the total amount was entered manually
         total: 0
       });
     }
 
-    // --- CREATE SALE RECORD (Taaki Report me dikhe) ---
+    // --- CREATE SALE RECORD (so it shows up in reports) ---
     const newSale = new Sale({
       invoiceNo: `DOSE-${Date.now().toString().slice(-6)}`,
       customerDetails: {
         name: customerName || 'Dose Client',
         phone: '',
-        doctor: reason || 'General Dose' // Reason ko Doctor field me dikhayenge
+        doctor: reason || 'General Dose' // Show the reason in the Doctor field
       },
       items: saleItems,
       totalAmount: amountCollected, // Manual Amount
@@ -972,16 +972,16 @@ const createPurchaseBill = async (req, res) => {
     if (duplicate) {
       // The mobile upload's bill is already in the ledger — close the upload instead of leaving it Pending.
       if (fromUpload && fromUpload.status !== 'Done') {
-        await BillUpload.updateOne({ _id: fromUpload._id }, { $set: { status: 'Done', purchaseBillId: duplicate._id, completedAt: new Date(), remark: 'Bill pehle se saved tha' } });
-        return res.status(409).json({ message: 'Ye supplier invoice pehle se saved hai. Mobile upload ko Done mark kar diya.', uploadClosed: true });
+        await BillUpload.updateOne({ _id: fromUpload._id }, { $set: { status: 'Done', purchaseBillId: duplicate._id, completedAt: new Date(), remark: 'Bill was already saved' } });
+        return res.status(409).json({ message: 'This supplier invoice is already saved. The mobile upload has been marked Done.', uploadClosed: true });
       }
-      return res.status(409).json({ message: `Ye bill pehle se saved hai: ${duplicate.supplierName} invoice ${duplicate.invoiceNumber}. Same bill dubara save nahi hoga aur stock dubara add nahi hoga.` });
+      return res.status(409).json({ message: `This bill is already saved: ${duplicate.supplierName} invoice ${duplicate.invoiceNumber}. The same bill will not be saved again and its stock will not be added twice.` });
     }
 
     const typoCheck = await ensureNoTypoSupplier(supplierName, String(req.body.confirmNewSupplier || ''));
     if (typoCheck) {
       return res.status(409).json({
-        message: `Party '${supplierName}' ledger me pehle se '${typoCheck.similarTo}' naam se hai (${typoCheck.ratio * 100 | 0}% match). Kya ye wahi party hai? Yadi hain to correct name use karein, warna naya ledger banane ki confirm karein.`,
+        message: `Party '${supplierName}' looks like '${typoCheck.similarTo}', which is already in the ledger (${typoCheck.ratio * 100 | 0}% match). Is it the same party? If so, use the correct name; otherwise confirm creating a new ledger.`,
         similarTo: typoCheck.similarTo,
         ratio: Math.round(typoCheck.ratio * 100),
         confirmable: true
@@ -1142,7 +1142,7 @@ const updatePurchaseBill = async (req, res) => {
   try {
     const billId = req.params.id;
     const existingBill = await PurchaseBill.findById(billId);
-    if (!existingBill) return res.status(404).json({ message: 'Purchase bill nahi mili.' });
+    if (!existingBill) return res.status(404).json({ message: 'Purchase bill not found.' });
 
     const supplierName = String(req.body.supplierName || '').trim();
     const invoiceNumber = String(req.body.invoiceNumber || '').trim();
@@ -1154,7 +1154,7 @@ const updatePurchaseBill = async (req, res) => {
     if (!Array.isArray(items) || items.length === 0) return res.status(400).json({ message: 'Add at least one medicine' });
 
     const duplicate = await findDuplicatePurchaseBill(supplierName, invoiceNumber, billId);
-    if (duplicate) return res.status(409).json({ message: `Is party ka invoice ${duplicate.invoiceNumber} already kisi aur bill me save hai` });
+    if (duplicate) return res.status(409).json({ message: `This party's invoice ${duplicate.invoiceNumber} is already saved in another bill` });
 
     const number = (value, fallback = 0) => value === '' || value === null || value === undefined ? fallback : Number(value);
     const preItems = items.map((item, index) => {
@@ -1278,13 +1278,19 @@ const getPurchaseBills = async (req, res) => {
     const duplicatesOnly = ['1', 'true'].includes(String(req.query.duplicates || ''));
     const filter = {};
     if (search) {
+      // Also match the note / remark typed when the bill photo was uploaded from mobile.
       const q = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      filter.$or = [{ supplierName: q }, { invoiceNumber: q }];
+      const uploads = await BillUpload.find({ purchaseBillId: { $ne: null }, $or: [{ note: q }, { remark: q }] }).select('purchaseBillId').limit(500).lean();
+      filter.$or = [
+        { supplierName: q }, { invoiceNumber: q }, { notes: q },
+        ...(uploads.length ? [{ _id: { $in: uploads.map((u) => u.purchaseBillId) } }] : [])
+      ];
     }
     if (supplier) filter.supplierName = new RegExp(`^${supplier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
     if (status && status !== 'ALL' && status !== 'all') filter.paymentStatus = status;
     // Duplicate view looks across all dates: a copy can be saved on a different day than the original.
-    if ((from || to) && !duplicatesOnly) {
+    // A search for a specific bill (invoice no. / note) looks across all dates too.
+    if ((from || to) && !duplicatesOnly && !search) {
       filter.invoiceDate = {};
       if (from) filter.invoiceDate.$gte = new Date(from);
       if (to) filter.invoiceDate.$lte = new Date(new Date(to).setHours(23, 59, 59, 999));
@@ -1341,7 +1347,7 @@ const deletePurchaseBill = async (req, res) => {
   try {
     const billId = req.params.id;
     const bill = await PurchaseBill.findById(billId);
-    if (!bill) return res.status(404).json({ message: 'Purchase bill nahi mili.' });
+    if (!bill) return res.status(404).json({ message: 'Purchase bill not found.' });
 
     for (const item of bill.items || []) {
       const med = await Medicine.findOne({ productName: { $regex: `^${item.productName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' }, batchNumber: { $regex: `^${item.batchNumber.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' } });
@@ -1355,10 +1361,10 @@ const deletePurchaseBill = async (req, res) => {
     await PurchaseBill.deleteOne({ _id: billId });
 
     AuditLog.create({ action: 'DELETE_PURCHASE_BILL', entityType: 'PurchaseBill', entityId: billId, message: `Purchase invoice ${bill.invoiceNumber} deleted`, details: { supplierName: bill.supplierName, invoiceNumber: bill.invoiceNumber, grandTotal: bill.grandTotal }, userRole: req.user?.role || 'admin' }).catch(err => console.error('Audit log error (DELETE_PURCHASE_BILL):', err.message));
-    return res.json({ message: 'Purchase bill delete ho gayi aur stock adjust ho gaya.' });
+    return res.json({ message: 'Purchase bill deleted and stock adjusted.' });
   } catch (err) {
     console.error('[Error] deletePurchaseBill:', err.message);
-    return res.status(500).json({ message: 'Bill delete nahi ho saki.' });
+    return res.status(500).json({ message: 'Could not delete the bill.' });
   }
 };
 
@@ -1439,11 +1445,11 @@ const cleanScannedItems = (items = []) => {
     } else if (!validGst && VALID_GST_RATES.includes(row.gst * 2)) {
       // Only one of CGST/SGST was read (e.g. 9 instead of 18)
       row.gst = row.gst * 2;
-      row.gstIssue = `GST ${row.gst}% maana (CGST+SGST) — bill se check karein`;
+      row.gstIssue = `GST taken as ${row.gst}% (CGST+SGST) — check against the bill`;
     } else if (!validGst) {
-      row.gstIssue = `GST ${row.gst}% valid slab nahi hai — bill se check karein`;
+      row.gstIssue = `GST ${row.gst}% is not a valid slab — check against the bill`;
     } else if (rowHasAmount && !amountIsPreTax) {
-      row.gstIssue = `Amount ${row.amount} bill se match nahi (Qty/Rate/Disc%/GST% check karein)`;
+      row.gstIssue = `Amount ${row.amount} does not match the bill (check Qty/Rate/Disc%/GST%)`;
     }
   }
 
@@ -1560,7 +1566,7 @@ const scanPurchaseBill = async (req, res) => {
     const bodyBase64 = req.body.imageBase64 || req.body.base64 || req.body.image;
     // Scan a bill sent from the mobile app (pages already stored on Cloudinary).
     const upload = req.body.uploadId ? await BillUpload.findById(req.body.uploadId) : null;
-    if (req.body.uploadId && !upload) return res.status(404).json({ message: 'Mobile upload nahi mila' });
+    if (req.body.uploadId && !upload) return res.status(404).json({ message: 'Mobile upload not found' });
     if (upload && upload.scanData && req.body.rescan !== 'true' && req.body.rescan !== true) {
       return res.json({ success: true, data: upload.scanData, cached: true });
     }
@@ -1735,7 +1741,7 @@ Return ONLY raw valid JSON with no markdown tags or conversational text.`;
         return sum + taxableAfterExtra * (1 + item.gst / 100);
       }, 0));
       if (Math.abs(computedTotal - printedGrandTotal) > 2) {
-        parsedData.warnings.unshift({ index: 0, productName: 'BILL TOTAL', issues: [`Bill ka Grand Total ${printedGrandTotal} hai, par scan se ${computedTotal} ban raha hai — Qty/Rate/Disc%/GST% rows check karein`] });
+        parsedData.warnings.unshift({ index: 0, productName: 'BILL TOTAL', issues: [`Bill Grand Total is ${printedGrandTotal}, but the scan adds up to ${computedTotal} — check the Qty/Rate/Disc%/GST% rows`] });
       }
     }
 
@@ -1753,7 +1759,7 @@ Return ONLY raw valid JSON with no markdown tags or conversational text.`;
       return res.status(503).json({ message: 'AI Bill Scanning: Google AI service is busy right now (high demand). Please wait a moment and try again.' });
     }
     if (code === 400 || statusText.includes('INVALID_ARGUMENT')) {
-      return res.status(400).json({ message: 'AI Scanner ye file read nahi kar paaya (corrupt ya bahut badi PDF/image ho sakti hai). Kripya dusri photo/PDF try karein ya PDF ko photo se replace karke dekhein.' });
+      return res.status(400).json({ message: 'The AI scanner could not read this file (the PDF/image may be corrupt or too large). Please try another photo/PDF, or replace the PDF with a photo.' });
     }
     return res.status(500).json({ message: 'AI Bill Scanning failed: ' + (err.message || 'Unknown error') });
   }
@@ -1784,16 +1790,16 @@ const closeMatchingPendingUploads = async (bill) => {
 const createBillUpload = async (req, res) => {
   try {
     const files = Array.isArray(req.files) ? req.files : [];
-    if (files.length === 0) return res.status(400).json({ message: 'Kam se kam ek photo bhejein' });
+    if (files.length === 0) return res.status(400).json({ message: 'Send at least one photo' });
     const upload = await BillUpload.create({
       pages: files.map((file) => ({ url: file.path, publicId: file.filename, mimeType: file.mimetype })),
       note: String(req.body.note || '').trim().slice(0, 500),
       uploadedBy: req.user?.role || 'staff'
     });
-    return res.status(201).json({ success: true, message: 'Bill photo bhej di gayi', upload });
+    return res.status(201).json({ success: true, message: 'Bill photo sent', upload });
   } catch (err) {
     console.error('[Error] createBillUpload:', err.message);
-    return res.status(500).json({ message: 'Photo upload nahi ho saki' });
+    return res.status(500).json({ message: 'Photo upload failed' });
   }
 };
 
@@ -1840,7 +1846,7 @@ const getBillUploads = async (req, res) => {
 const getBillUpload = async (req, res) => {
   try {
     const upload = await BillUpload.findById(req.params.id).select('-scanData').lean();
-    if (!upload) return res.status(404).json({ message: 'Mobile upload nahi mila' });
+    if (!upload) return res.status(404).json({ message: 'Mobile upload not found' });
     return res.json({ upload });
   } catch (err) {
     return res.status(500).json({ message: err.message });
@@ -1851,11 +1857,11 @@ const getBillUpload = async (req, res) => {
 const updateBillUpload = async (req, res) => {
   try {
     const status = String(req.body.status || '');
-    if (!['Pending', 'Done', 'Rejected'].includes(status)) return res.status(400).json({ message: 'Status galat hai' });
+    if (!['Pending', 'Done', 'Rejected'].includes(status)) return res.status(400).json({ message: 'Invalid status' });
     const update = { status, completedAt: status === 'Pending' ? null : new Date() };
     if (req.body.remark !== undefined) update.remark = String(req.body.remark || '').trim().slice(0, 500);
     const upload = await BillUpload.findByIdAndUpdate(req.params.id, { $set: update }, { new: true }).select('-scanData');
-    if (!upload) return res.status(404).json({ message: 'Mobile upload nahi mila' });
+    if (!upload) return res.status(404).json({ message: 'Mobile upload not found' });
     return res.json({ success: true, upload });
   } catch (err) {
     return res.status(500).json({ message: err.message });
@@ -1865,14 +1871,14 @@ const updateBillUpload = async (req, res) => {
 const deleteBillUpload = async (req, res) => {
   try {
     const upload = await BillUpload.findByIdAndDelete(req.params.id);
-    if (!upload) return res.status(404).json({ message: 'Mobile upload nahi mila' });
+    if (!upload) return res.status(404).json({ message: 'Mobile upload not found' });
     // Photos still referenced by a saved purchase bill are kept on Cloudinary.
     if (!upload.purchaseBillId) {
       upload.pages.filter((page) => page.publicId).forEach((page) => {
         cloudinary.uploader.destroy(page.publicId).catch(() => {});
       });
     }
-    return res.json({ success: true, message: 'Upload delete ho gaya' });
+    return res.json({ success: true, message: 'Upload deleted' });
   } catch (err) {
     return res.status(500).json({ message: err.message });
   }
@@ -1990,9 +1996,9 @@ const updateSupplierDetails = async (req, res) => {
       { new: true, upsert: true, setDefaultsOnInsert: true }
     );
 
-    return res.json({ success: true, message: `${name} ki details save ho gayin`, supplier });
+    return res.json({ success: true, message: `${name} details saved`, supplier });
   } catch (err) {
-    if (err.code === 11000) return res.status(409).json({ message: 'Ye party name already exist karta hai' });
+    if (err.code === 11000) return res.status(409).json({ message: 'This party name already exists' });
     return res.status(500).json({ message: err.message });
   }
 };
@@ -2056,7 +2062,7 @@ const editSupplierPayment = async (req, res) => {
     const entryIds = Array.isArray(req.body.entryIds) ? req.body.entryIds.map(String).filter(Boolean) : [];
     const isDelete = req.body.delete === true;
     if (!supplierName || (!paymentId && entryIds.length === 0)) {
-      return res.status(400).json({ message: 'Party aur payment batana zaroori hai' });
+      return res.status(400).json({ message: 'Party and payment are required' });
     }
 
     const bills = await PurchaseBill.find({ supplierName: new RegExp(`^${escapeRegex(supplierName)}$`, 'i') })
@@ -2064,7 +2070,7 @@ const editSupplierPayment = async (req, res) => {
     const isTarget = (entry) => (paymentId && entry.paymentId === paymentId) || entryIds.includes(String(entry._id));
 
     const affected = bills.filter((bill) => (bill.paymentHistory || []).some(isTarget));
-    if (affected.length === 0) return res.status(404).json({ message: 'Ye payment nahi mila (shayad pehle hi badal chuka hai). Page refresh karein.' });
+    if (affected.length === 0) return res.status(404).json({ message: 'Payment not found (it may have been changed already). Refresh the page.' });
 
     const oldEntries = affected.flatMap((bill) => bill.paymentHistory.filter(isTarget).map((entry) => ({ bill, entry })));
     const oldAmount = roundMoney(oldEntries.reduce((sum, { entry }) => sum + Number(entry.amount || 0), 0));
@@ -2083,13 +2089,13 @@ const editSupplierPayment = async (req, res) => {
     const toSave = new Set(affected);
     if (!isDelete) {
       newAmount = roundMoney(req.body.amount);
-      if (!Number.isFinite(newAmount) || newAmount <= 0) return res.status(400).json({ message: 'Valid amount bharein' });
+      if (!Number.isFinite(newAmount) || newAmount <= 0) return res.status(400).json({ message: 'Enter a valid amount' });
 
       const affectedIds = new Set(affected.map((bill) => String(bill._id)));
       const ordered = [...affected, ...bills.filter((bill) => !affectedIds.has(String(bill._id)))];
       const capacity = roundMoney(ordered.reduce((sum, bill) => sum + billDueAmount(bill), 0));
       if (newAmount - capacity > 0.009) {
-        return res.status(400).json({ message: `Amount ₹${newAmount.toFixed(2)} party ke total due ₹${capacity.toFixed(2)} se zyada hai.` });
+        return res.status(400).json({ message: `Amount ₹${newAmount.toFixed(2)} is more than the party's total due ₹${capacity.toFixed(2)}.` });
       }
 
       const result = applyPaymentToBills(ordered, newAmount, {
@@ -2122,13 +2128,13 @@ const editSupplierPayment = async (req, res) => {
     return res.json({
       success: true,
       message: isDelete
-        ? `₹${oldAmount} ka payment hata diya, bills ka due wapas badh gaya.`
-        : `Payment ₹${oldAmount} se ₹${newAmount} kar diya (${applied.length} bill par).`,
+        ? `Removed the ₹${oldAmount} payment; the bills' due went back up.`
+        : `Payment changed from ₹${oldAmount} to ₹${newAmount} (on ${applied.length} bills).`,
       applied
     });
   } catch (err) {
     console.error('[Error] editSupplierPayment:', err.message);
-    return res.status(500).json({ message: err.message || 'Payment edit nahi ho saka' });
+    return res.status(500).json({ message: err.message || 'Could not edit the payment' });
   }
 };
 
@@ -2138,7 +2144,7 @@ const updatePurchaseBillRemarks = async (req, res) => {
     const update = {};
     if (req.body.paymentRemarks !== undefined) update.paymentRemarks = String(req.body.paymentRemarks || '').trim();
     if (req.body.notes !== undefined) update.notes = String(req.body.notes || '').trim();
-    if (Object.keys(update).length === 0) return res.status(400).json({ message: 'Kuch update karne ko nahi mila' });
+    if (Object.keys(update).length === 0) return res.status(400).json({ message: 'Nothing to update' });
 
     const bill = await PurchaseBill.findByIdAndUpdate(req.params.id, { $set: update }, { new: true });
     if (!bill) return res.status(404).json({ message: 'Purchase bill not found' });
@@ -2152,10 +2158,10 @@ const updatePurchaseBillRemarks = async (req, res) => {
       userRole: req.user?.role || 'admin'
     }).catch(err => console.error('Audit log error (UPDATE_PURCHASE_BILL_REMARKS):', err.message));
 
-    return res.json({ success: true, message: 'Remarks save ho gaye', bill });
+    return res.json({ success: true, message: 'Remarks saved', bill });
   } catch (err) {
     console.error('[Error] updatePurchaseBillRemarks:', err.message);
-    return res.status(500).json({ message: 'Remarks save nahi ho sake' });
+    return res.status(500).json({ message: 'Could not save remarks' });
   }
 };
 
@@ -2171,7 +2177,7 @@ const paySupplierParty = async (req, res) => {
     const billIds = Array.isArray(req.body.billIds) ? req.body.billIds.filter(Boolean) : [];
 
     if (!supplierName || !Number.isFinite(paymentAmount) || paymentAmount <= 0) {
-      return res.status(400).json({ message: 'Supplier name aur valid amount required hain' });
+      return res.status(400).json({ message: 'Supplier name and a valid amount are required' });
     }
 
     const baseFilter = { supplierName: new RegExp(`^${escapeRegex(supplierName)}$`, 'i') };
@@ -2180,10 +2186,10 @@ const paySupplierParty = async (req, res) => {
 
     const openDue = Number(bills.reduce((sum, bill) => sum + billDueAmount(bill), 0).toFixed(2));
     if (openDue <= 0.005) {
-      return res.status(400).json({ message: 'Iss party ke koi open bills nahi mile (sab paid hain).' });
+      return res.status(400).json({ message: 'This party has no open bills (all are paid).' });
     }
     if (paymentAmount - openDue > 0.009) {
-      return res.status(400).json({ message: `Payment ₹${paymentAmount.toFixed(2)} total due ₹${openDue.toFixed(2)} se zyada hai.` });
+      return res.status(400).json({ message: `Payment ₹${paymentAmount.toFixed(2)} is more than the total due ₹${openDue.toFixed(2)}.` });
     }
 
     const paymentId = new mongoose.Types.ObjectId().toString();
@@ -2196,7 +2202,7 @@ const paySupplierParty = async (req, res) => {
     for (const bill of touched) await bill.save();
 
     if (applied.length === 0) {
-      return res.status(400).json({ message: 'Iss party ke koi open bills nahi mile (sab paid hain).' });
+      return res.status(400).json({ message: 'This party has no open bills (all are paid).' });
     }
 
     AuditLog.create({
@@ -2211,7 +2217,7 @@ const paySupplierParty = async (req, res) => {
     const billsTotal = Number(applied.reduce((sum, row) => sum + row.grandTotal, 0).toFixed(2));
     return res.json({
       success: true,
-      message: `₹${Number(paymentAmount.toFixed(2))} ka payment ${supplierName} ke ${applied.length} bill(s) (bills ki total value ₹${billsTotal}) par distribute ho gaya.`,
+      message: `Payment of ₹${Number(paymentAmount.toFixed(2))} spread over ${applied.length} bill(s) of ${supplierName} (bills total ₹${billsTotal}).`,
       paymentId,
       applied,
       billsTotal,
@@ -2219,7 +2225,7 @@ const paySupplierParty = async (req, res) => {
     });
   } catch (err) {
     console.error('[Error] paySupplierParty:', err.message);
-    return res.status(500).json({ message: err.message || 'Party payment nahi ho saka' });
+    return res.status(500).json({ message: err.message || 'Party payment failed' });
   }
 };
 
@@ -2276,7 +2282,7 @@ const deleteSupplierParty = async (req, res) => {
 
     const bills = await PurchaseBill.find({ supplierName: nameRegex }).lean();
     if (bills.length === 0) {
-      return res.status(404).json({ message: `Party '${partyName}' ke liye koi bills nahi mile.` });
+      return res.status(404).json({ message: `No bills found for party '${partyName}'.` });
     }
 
     // Same due calculation as getSupplierLedger (.lean() avoids schema defaults)
@@ -2295,7 +2301,7 @@ const deleteSupplierParty = async (req, res) => {
 
     if (totalDue > 0 && req.body.force !== true) {
       return res.status(400).json({
-        message: `Party '${partyName}' ka ₹${totalDue.toFixed(2)} ka credit due hai. Delete confirm karne ke liye force=true bhejo.`,
+        message: `Party '${partyName}' has ₹${totalDue.toFixed(2)} credit due. Send force=true to confirm the delete.`,
         due: totalDue
       });
     }
@@ -2312,11 +2318,11 @@ const deleteSupplierParty = async (req, res) => {
     }).catch(err => console.error('Audit log error (DELETE_SUPPLIER_PARTY):', err.message));
 
     return res.json({
-      message: `Party '${partyName}' aur uske ${result.deletedCount} bills ledger se delete ho gaye.`
+      message: `Party '${partyName}' and its ${result.deletedCount} bills were deleted from the ledger.`
     });
   } catch (err) {
     console.error('[Error] deleteSupplierParty:', err.stack);
-    return res.status(500).json({ message: 'Party delete nahi ho saka' });
+    return res.status(500).json({ message: 'Could not delete the party' });
   }
 };
 
@@ -2327,14 +2333,14 @@ const mergeSupplierParties = async (req, res) => {
     const targetName = String(req.body.targetName || '').trim();
     // Only an exact match is a no-op: "rosa medical" -> "ROSA MEDICAL" is a valid name correction.
     if (!sourceName || !targetName || sourceName === targetName) {
-      return res.status(400).json({ message: 'Source aur target party alag hone chahiye.' });
+      return res.status(400).json({ message: 'Source and target party must be different.' });
     }
     const sameProfile = normalizeForMatch(sourceName) === normalizeForMatch(targetName);
 
     const sourceRegex = new RegExp(`^${escapeRegex(sourceName)}$`, 'i');
     const sourceBills = await PurchaseBill.find({ supplierName: sourceRegex }).select('_id').lean();
     if (sourceBills.length === 0) {
-      return res.status(404).json({ message: `Source party '${sourceName}' nahi mili.` });
+      return res.status(404).json({ message: `Source party '${sourceName}' not found.` });
     }
 
     await PurchaseBill.updateMany({ supplierName: sourceRegex }, { $set: { supplierName: targetName } });
@@ -2373,10 +2379,10 @@ const mergeSupplierParties = async (req, res) => {
       userRole: req.user?.role || 'admin'
     }).catch(err => console.error('Audit log error (MERGE_SUPPLIER_PARTIES):', err.message));
 
-    return res.json({ success: true, message: `${sourceName} ko ${targetName} ke ledger me merge kar diya.`, movedBills: sourceBills.length });
+    return res.json({ success: true, message: `Merged ${sourceName} into the ${targetName} ledger.`, movedBills: sourceBills.length });
   } catch (err) {
     console.error('[Error] mergeSupplierParties:', err.message);
-    return res.status(500).json({ message: err.message || 'Party merge nahi ho saka' });
+    return res.status(500).json({ message: err.message || 'Could not merge the party' });
   }
 };
 
@@ -2398,12 +2404,12 @@ const createManualSupplierBill = async (req, res) => {
     if (!releaseLock) return res.status(409).json({ message: BILL_SAVE_IN_PROGRESS });
 
     const duplicate = await findDuplicatePurchaseBill(supplierName, invoiceNumber);
-    if (duplicate) return res.status(409).json({ message: `Ye bill pehle se saved hai: ${duplicate.supplierName} invoice ${duplicate.invoiceNumber}` });
+    if (duplicate) return res.status(409).json({ message: `This bill is already saved: ${duplicate.supplierName} invoice ${duplicate.invoiceNumber}` });
 
     const typoCheckManual = await ensureNoTypoSupplier(supplierName, String(req.body.confirmNewSupplier || ''));
     if (typoCheckManual) {
       return res.status(409).json({
-        message: `Party '${supplierName}' ledger me pehle se '${typoCheckManual.similarTo}' naam se hai (${Math.round(typoCheckManual.ratio * 100)}% match). Kya ye wahi party hai? Yadi hain to correct name use karein, warna naya ledger banane ki confirm karein.`,
+        message: `Party '${supplierName}' looks like '${typoCheckManual.similarTo}', which is already in the ledger (${Math.round(typoCheckManual.ratio * 100)}% match). Is it the same party? If so, use the correct name; otherwise confirm creating a new ledger.`,
         similarTo: typoCheckManual.similarTo,
         ratio: Math.round(typoCheckManual.ratio * 100),
         confirmable: true
@@ -2480,10 +2486,10 @@ const createManualSupplierBill = async (req, res) => {
       userRole: req.user?.role || 'admin'
     }).catch(err => console.error('Audit log error (CREATE_MANUAL_SUPPLIER_BILL):', err.message));
 
-    return res.status(201).json({ success: true, message: 'Old bill ledger me add ho gaya (stock add nahi hua)', bill });
+    return res.status(201).json({ success: true, message: 'Old bill added to the ledger (stock was not added)', bill });
   } catch (err) {
     console.error('[Error] createManualSupplierBill:', err.message);
-    return res.status(500).json({ message: err.message || 'Old bill add nahi ho saka' });
+    return res.status(500).json({ message: err.message || 'Could not add the old bill' });
   } finally {
     if (releaseLock) await releaseLock();
   }

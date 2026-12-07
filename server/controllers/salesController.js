@@ -123,7 +123,7 @@ exports.createSale = async (req, res) => {
       contactPerson: String(req.body.buyerParty.contactPerson || '').trim()
     } : undefined;
     if (isPartySale && (!String(customerDetails?.name || '').trim() || !buyerParty.drugLicenseNo)) {
-      return res.status(400).json({ message: 'Party sale ke liye party ka naam aur Drug License No. zaroori hai' });
+      return res.status(400).json({ message: 'A party sale needs the party name and Drug License No.' });
     }
 
     const safeNumber = (value, fallback = 0) => {
@@ -838,7 +838,7 @@ exports.getBuyerParties = async (req, res) => {
     return res.json({ parties: parties.map(({ _id, ...party }) => party) });
   } catch (err) {
     console.error('[Error] getBuyerParties:', err.message);
-    return res.status(500).json({ message: 'Parties load nahi ho sakin' });
+    return res.status(500).json({ message: 'Could not load parties' });
   }
 };
 
@@ -945,16 +945,16 @@ const parseAutoBillDay = (day, startTime, endTime, now) => {
   const date = String(day?.date || '').slice(0, 10);
   const cashAmount = roundMoney(Math.max(0, Number(day?.cashAmount) || 0));
   const onlineAmount = roundMoney(Math.max(0, Number(day?.onlineAmount) || 0));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Har row me valid date chahiye.' };
-  if (cashAmount + onlineAmount <= 0) return { error: `${date}: Cash ya Online me se kam se kam ek amount bharein.` };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Every row needs a valid date.' };
+  if (cashAmount + onlineAmount <= 0) return { error: `${date}: Enter at least one amount (Cash or Online).` };
   // Blank count = let the min/max range decide how many bills.
   const parseCount = (value, amount, label) => {
     if (value === undefined || value === null || String(value).trim() === '') return { count: null };
     const count = Math.floor(Number(value));
-    if (!Number.isFinite(count) || count < 0) return { error: `${date}: ${label} bills ki ginti sahi bharein.` };
-    if (count === 0 && amount > 0) return { error: `${date}: ${label} ₹${amount} ke liye kam se kam 1 bill chahiye.` };
-    if (count > 0 && amount <= 0) return { error: `${date}: ${label} amount 0 hai, par ${count} bills likhe hain.` };
-    if (count > 0 && amount / count < 1) return { error: `${date}: ${label} ₹${amount} ke ${count} bills nahi ban sakte (har bill kam se kam ₹1).` };
+    if (!Number.isFinite(count) || count < 0) return { error: `${date}: Enter a valid ${label} bill count.` };
+    if (count === 0 && amount > 0) return { error: `${date}: ${label} ₹${amount} needs at least 1 bill.` };
+    if (count > 0 && amount <= 0) return { error: `${date}: ${label} amount is 0, but ${count} bills are entered.` };
+    if (count > 0 && amount / count < 1) return { error: `${date}: ${label} ₹${amount} cannot be split into ${count} bills (each bill must be at least ₹1).` };
     return { count: count || null };
   };
   const cash = parseCount(day?.cashCount, cashAmount, 'Cash');
@@ -964,9 +964,9 @@ const parseAutoBillDay = (day, startTime, endTime, now) => {
 
   const windowStart = new Date(`${date}T${startTime}:00.000${IST_OFFSET}`);
   let windowEnd = new Date(`${date}T${endTime}:59.999${IST_OFFSET}`);
-  if (windowStart.getTime() > now.getTime()) return { error: `${date}: future date/time ke bills nahi ban sakte.` };
+  if (windowStart.getTime() > now.getTime()) return { error: `${date}: bills cannot be made for a future date/time.` };
   if (windowEnd.getTime() > now.getTime()) windowEnd = now;
-  if (windowEnd.getTime() <= windowStart.getTime()) return { error: `${date}: end time, start time ke baad hona chahiye.` };
+  if (windowEnd.getTime() <= windowStart.getTime()) return { error: `${date}: end time must be after start time.` };
   return { date, cashAmount, onlineAmount, cashCount: cash.count, onlineCount: online.count, windowStart, windowEnd };
 };
 
@@ -975,24 +975,24 @@ const parseAutoBillRequest = (body = {}) => {
   const maxAmount = Number(body.maxAmount);
   const startTime = /^\d{2}:\d{2}$/.test(String(body.startTime || '')) ? body.startTime : '09:00';
   const endTime = /^\d{2}:\d{2}$/.test(String(body.endTime || '')) ? body.endTime : '21:00';
-  if (!Number.isFinite(minAmount) || !Number.isFinite(maxAmount) || minAmount <= 0 || maxAmount < minAmount) return { error: 'Amount range sahi bharein (min > 0 aur max ≥ min).' };
+  if (!Number.isFinite(minAmount) || !Number.isFinite(maxAmount) || minAmount <= 0 || maxAmount < minAmount) return { error: 'Enter a valid amount range (min > 0 and max ≥ min).' };
 
   const rawDays = Array.isArray(body.days) ? body.days : [];
-  if (rawDays.length === 0) return { error: 'Kam se kam ek date bharein.' };
+  if (rawDays.length === 0) return { error: 'Enter at least one date.' };
   const now = new Date();
   const days = [];
   const seen = new Set();
   for (const raw of rawDays) {
     const day = parseAutoBillDay(raw, startTime, endTime, now);
     if (day.error) return { error: day.error };
-    if (seen.has(day.date)) return { error: `${day.date} do baar likha hai — ek date ek hi baar rakhein.` };
+    if (seen.has(day.date)) return { error: `${day.date} is entered twice — use each date only once.` };
     seen.add(day.date);
     days.push(day);
   }
   // Fixed counts are exact; otherwise the fewest possible bills is target / maxAmount.
   const billsFor = (count, amount) => count || Math.ceil(amount / maxAmount);
   const minBills = days.reduce((sum, day) => sum + billsFor(day.cashCount, day.cashAmount) + billsFor(day.onlineCount, day.onlineAmount), 0);
-  if (minBills > AUTO_BILL_MAX_COUNT) return { error: `Itne amount ke liye ${minBills}+ bills banenge — ek baar me maximum ${AUTO_BILL_MAX_COUNT}. Amount kam karein ya Max Amount badhayein.` };
+  if (minBills > AUTO_BILL_MAX_COUNT) return { error: `This amount needs ${minBills}+ bills — the maximum at once is ${AUTO_BILL_MAX_COUNT}. Lower the amount or raise Max Amount.` };
 
   days.sort((a, b) => a.windowStart - b.windowStart);
   return { days, minAmount, maxAmount };
@@ -1110,7 +1110,7 @@ exports.searchAutoBillMedicines = async (req, res) => {
     return res.json({ medicines });
   } catch (err) {
     console.error('[Error] searchAutoBillMedicines:', err.message);
-    return res.status(500).json({ message: 'Medicine search nahi ho saki' });
+    return res.status(500).json({ message: 'Medicine search failed' });
   }
 };
 
@@ -1132,7 +1132,7 @@ exports.previewAutoBills = async (req, res) => {
     const skippedUnchecked = 0; // unchecked medicines are no longer skipped (classified at save)
 
     if (pool.length === 0) {
-      return res.status(400).json({ message: 'Auto bill ke liye koi valid stock nahi mila (HSN aur expiry sahi honi chahiye).', skippedUnchecked });
+      return res.status(400).json({ message: 'No valid stock found for auto bill (HSN and expiry must be correct).', skippedUnchecked });
     }
 
     // One shared stock counter across all days, so the whole plan never oversells.
@@ -1192,7 +1192,7 @@ exports.previewAutoBills = async (req, res) => {
     });
   } catch (err) {
     console.error('[Error] previewAutoBills:', err.message);
-    return res.status(500).json({ message: err.message || 'Auto bill preview nahi ban saka' });
+    return res.status(500).json({ message: err.message || 'Could not build the auto bill preview' });
   }
 };
 
@@ -1201,7 +1201,7 @@ exports.commitAutoBills = async (req, res) => {
     const userRole = req.user?.role || 'staff';
     const plan = Array.isArray(req.body.bills) ? req.body.bills : [];
     if (plan.length === 0 || plan.length > AUTO_BILL_MAX_COUNT) {
-      return res.status(400).json({ message: 'Save karne ke liye koi bills nahi hain.' });
+      return res.status(400).json({ message: 'There are no bills to save.' });
     }
 
     const now = new Date();
@@ -1224,11 +1224,11 @@ exports.commitAutoBills = async (req, res) => {
     const neededQty = new Map();
     for (const bill of normalizedPlan) {
       if (Number.isNaN(bill.date.getTime()) || bill.date.getTime() > now.getTime() + 60000) {
-        return res.status(400).json({ message: 'Bill ka date/time galat hai. Preview dobara banayein.' });
+        return res.status(400).json({ message: 'Bill date/time is invalid. Build the preview again.' });
       }
-      if (bill.items.length === 0) return res.status(400).json({ message: 'Khali bill save nahi ho sakta.' });
+      if (bill.items.length === 0) return res.status(400).json({ message: 'An empty bill cannot be saved.' });
       for (const item of bill.items) {
-        if (!item.medicineId || !(item.quantity >= 1)) return res.status(400).json({ message: 'Bill items galat hain. Preview dobara banayein.' });
+        if (!item.medicineId || !(item.quantity >= 1)) return res.status(400).json({ message: 'Bill items are invalid. Build the preview again.' });
         neededQty.set(item.medicineId, (neededQty.get(item.medicineId) || 0) + item.quantity);
       }
     }
@@ -1239,10 +1239,10 @@ exports.commitAutoBills = async (req, res) => {
     for (const [id, qty] of neededQty) {
       const med = medMap.get(id);
       if (!med || !isAutoBillable(med, latestBillDate)) {
-        return res.status(400).json({ message: `Item '${med?.productName || id}' ab auto bill ke layak nahi hai. Preview dobara banayein.` });
+        return res.status(400).json({ message: `Item '${med?.productName || id}' is no longer eligible for auto bill. Build the preview again.` });
       }
       if (qty > Number(med.quantity || 0) + 1e-6) {
-        return res.status(400).json({ message: `Stock kam hai: ${med.productName} (Available: ${Number(med.quantity || 0)}, Needed: ${qty}). Preview dobara banayein.` });
+        return res.status(400).json({ message: `Not enough stock: ${med.productName} (Available: ${Number(med.quantity || 0)}, Needed: ${qty}). Build the preview again.` });
       }
     }
 
@@ -1309,12 +1309,12 @@ exports.commitAutoBills = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: `${saved.length} bills save ho gaye (₹${grandTotal} — Cash ₹${cashTotal}, Online ₹${onlineTotal}).`,
+      message: `${saved.length} bills saved (₹${grandTotal} — Cash ₹${cashTotal}, Online ₹${onlineTotal}).`,
       grandTotal,
       sales: saved.map((sale) => ({ _id: sale._id, invoiceNo: sale.invoiceNo, date: sale.date, totalAmount: sale.totalAmount, items: sale.items, paymentMode: sale.paymentMode, customerName: sale.customerDetails?.name || 'Cash Sale' }))
     });
   } catch (err) {
     console.error('[Error] commitAutoBills:', err.message);
-    return res.status(500).json({ message: err.message || 'Auto bills save nahi ho sake' });
+    return res.status(500).json({ message: err.message || 'Could not save auto bills' });
   }
 };

@@ -34,7 +34,7 @@ const CostPrice = () => {
     <div className="max-w-6xl mx-auto space-y-4">
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
         <h1 className="text-xl font-extrabold text-slate-900">🏷 Cost Price (CP) Check</h1>
-        <p className="text-xs text-slate-500 mt-1">Medicine ka naam ya batch likhein — har batch ka CP, selling price, margin aur purchase details dikhenge.</p>
+        <p className="text-xs text-slate-500 mt-1">Type a medicine name or batch — shows CP, selling price, margin and purchase details for each batch.</p>
         <div className="flex flex-col sm:flex-row gap-3 mt-4">
           <input
             ref={searchRef}
@@ -45,7 +45,7 @@ const CostPrice = () => {
           />
           <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
             <input type="checkbox" checked={includeOutOfStock} onChange={(e) => setIncludeOutOfStock(e.target.checked)} />
-            Out of stock bhi dikhayein
+            Show out of stock too
           </label>
         </div>
       </div>
@@ -68,7 +68,7 @@ const CostPrice = () => {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {results.length === 0 ? (
-                <tr><td colSpan="9" className="text-center py-8 text-slate-400 italic">"{query}" se koi medicine nahi mili.</td></tr>
+                <tr><td colSpan="9" className="text-center py-8 text-slate-400 italic">No medicine found for "{query}".</td></tr>
               ) : results.map((med) => {
                 const cp = Number(med.costPrice || 0);
                 const sp = Number(med.sellingPrice || 0);
